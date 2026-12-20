@@ -183,11 +183,11 @@ test("旧配置升级：缺失的新功能回到出厂归类，用户自定义�
     var old = JSON.parse(JSON.stringify(NAV_DEFAULT)).filter(function (c) { return c.id !== "c3"; });
     old[0].name = "我的格式化";
     old.push({ id: "cx_custom", name: "自定义", items: [] });
-    localStorage.setItem("itemify.nav.v1", JSON.stringify({ v: 3, cats: old }));
+    localStorage.setItem("itemify.nav.v1", JSON.stringify({ v: 4, cats: old }));
     navLoad(); navRender();
     var cur = navCfg.map(function (c) { return { id: c.id, name: c.name, items: c.items.slice() }; });
     localStorage.clear();
-    localStorage.setItem("itemify.nav.base.v1", JSON.stringify({ v: 3, cats: old }));
+    localStorage.setItem("itemify.nav.base.v1", JSON.stringify({ v: 4, cats: old }));
     navLoad();
     var fromBase = navCfg.map(function (c) { return { id: c.id, name: c.name, items: c.items.slice() }; });
     localStorage.clear();
@@ -233,7 +233,7 @@ test("旧方案配置（无版本号）一次性重置为新 6 类出厂布局�
   })()`));
   assert.equal(got.hasBaseLegacy, false, "旧方案的自定义默认应失效");
   assert.deepEqual(got.names, ["格式化", "密钥生成", "编码生成", "加密/安全", "网络运维", "隐私安全"]);
-  assert.equal(got.total, 23, "新出厂布局应覆盖全部 23 个功能");
+  assert.equal(got.total, 23, "新出厂布局应覆盖全部 23 个功能（Java 已移除，新增 YAML 格式化）");
   assert.equal(got.navButtons, 23);
 });
 
@@ -244,7 +244,7 @@ test("当前版本配置含未知功能：丢弃未知项与空掉的归类，�
     var cfg = JSON.parse(JSON.stringify(NAV_DEFAULT));
     cfg.push({ id: "c9", name: "在线格式化", items: ["js", "sql"] });
     cfg.push({ id: "cx_empty", name: "我的空归类", items: [] });
-    localStorage.setItem("itemify.nav.v1", JSON.stringify({ v: 3, cats: cfg }));
+    localStorage.setItem("itemify.nav.v1", JSON.stringify({ v: 4, cats: cfg }));
     navLoad(); navRender();
     return JSON.stringify({
       names: navCfg.map(function (c) { return c.name; }),

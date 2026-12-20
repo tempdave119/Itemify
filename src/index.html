@@ -102,7 +102,7 @@
     <button id="btnSave">保存结果</button>
     <button id="btnCopy">复制结果</button>
     <button id="btnClear">清空</button>
-    <input type="file" id="fileInput" accept=".xml,.json,.css,.html,.js,.sql,.java,.txt,application/xml,application/json,text/css,text/html,text/javascript" style="display:none">
+    <input type="file" id="fileInput" accept=".xml,.json,.css,.html,.txt,application/xml,application/json,text/css,text/html" style="display:none">
   </div>
 
   </div><!-- /formatPanel -->
@@ -759,21 +759,59 @@
 
     <!-- docker run → docker-compose -->
     <section class="tool-section" id="tool-dk">
-      <p class="tool-intro">把 <code>docker run</code> 命令转成 <code>docker-compose.yml</code>，本地计算（转换引擎 vendor/composerize.iife.js，无需联网）。</p>
+      <p class="tool-intro"><code>docker run</code> 命令与 <code>docker-compose.yml</code> 双向转换，本地计算（run → compose 引擎 vendor/composerize.iife.js；compose → run 零依赖子集解析：image / ports / volumes / environment / restart / network_mode / command 等）；可载入 .yml 文件、把结果保存为文件，无需联网。</p>
       <div class="toolbar">
+        <label class="chk">方向
+          <select id="dkDir">
+            <option value="toCompose">docker run → compose</option>
+            <option value="toRun">compose → docker run</option>
+          </select>
+        </label>
         <button class="primary" id="dkRun">转换</button>
         <button id="dkCopy">复制结果</button>
+        <button id="dkSave">保存为 .yml</button>
+        <button id="dkLoad">载入 .yml 文件</button>
+        <input type="file" id="dkFile" style="display:none" accept=".yml,.yaml,.txt,text/plain,application/x-yaml,text/yaml">
         <button id="dkSample">填入示例</button>
         <button id="dkClear">清空</button>
       </div>
       <div class="panes">
         <div class="pane">
-          <div class="label"><span>docker run 命令</span></div>
+          <div class="label"><span id="dkInLabel">docker run 命令</span></div>
           <textarea id="dkInput" spellcheck="false" placeholder="docker run -p 80:80 nginx"></textarea>
         </div>
         <div class="pane">
-          <div class="label"><span>docker-compose.yml</span></div>
+          <div class="label"><span id="dkOutLabel">docker-compose.yml</span></div>
           <div class="tool-out" id="dkOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- YAML 格式化 -->
+    <section class="tool-section" id="tool-yaml">
+      <p class="tool-intro">YAML 格式化 / 压缩 / 校验：按原相对层级重排缩进（注释、块文本 <code>|</code> / <code>&gt;</code> 与跨行流式集合保持内容）；纯本地，零依赖。</p>
+      <div class="toolbar">
+        <label class="chk">缩进
+          <select id="yamlIndent">
+            <option value="2" selected>2 空格</option>
+            <option value="4">4 空格</option>
+          </select>
+        </label>
+        <button class="primary" id="yamlFormat">格式化</button>
+        <button id="yamlMinify">压缩</button>
+        <button id="yamlValidate">仅校验</button>
+        <button id="yamlCopy">复制结果</button>
+        <button id="yamlSample">填入示例</button>
+        <button id="yamlClear">清空</button>
+      </div>
+      <div class="panes">
+        <div class="pane">
+          <div class="label"><span>原始 YAML</span><span id="yamlInCount"></span></div>
+          <textarea id="yamlInput" spellcheck="false" placeholder="粘贴 YAML 内容…"></textarea>
+        </div>
+        <div class="pane">
+          <div class="label"><span>结果</span></div>
+          <div class="tool-out" id="yamlOut"></div>
         </div>
       </div>
     </section>
@@ -872,9 +910,7 @@
   </div><!-- /work -->
 </div>
 
-<footer>Itemify · 本地单文件工具 · 用 WorkBuddy 生成</footer>
 
-<!-- 步骤③：Java 基础缩进（JS / SQL 在线格式化已于 2026-12-20 移除，页面不再有任何 CDN 引擎） -->
 <script src="vendor/composerize.iife.js"></script>
 <script src="vendor/qrcode.iife.js"></script>
 <script src="vendor/bcrypt.iife.js"></script>
@@ -884,7 +920,6 @@
 <script src="js/json.js"></script>
 <script src="js/css.js"></script>
 <script src="js/html.js"></script>
-<script src="js/js-sql-java.js"></script>
 <script src="js/convert.js"></script>
 <script src="js/dispatch.js"></script>
 <script src="js/tool-password.js"></script>
@@ -903,6 +938,7 @@
 <script src="js/tool-qrcode.js"></script>
 <script src="js/tool-bcrypt.js"></script>
 <script src="js/tool-mask.js"></script>
+<script src="js/tool-yaml.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

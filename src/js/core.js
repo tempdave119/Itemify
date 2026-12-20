@@ -34,7 +34,7 @@ function renderResult(treeEl, result) {
   outCount.textContent = result.length + " 字符";
   output.dataset.plain = result;
 }
-// JSON / CSS / HTML / JS / SQL / Java / 转换结果走高亮或纯文本
+// JSON / CSS / HTML / 转换结果走高亮或纯文本
 function renderText(text, highlighted) {
   output.innerHTML = "";
   const pre = document.createElement("pre");

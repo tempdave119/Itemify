@@ -150,10 +150,23 @@ $("ipqMine").onclick = () => { $("ipqInput").value = ""; doIpQuery(""); };
 $("ipqCopy").onclick = () => copyText(ipqRawJson, "✓ 已复制原始 JSON");
 $("ipqClear").onclick = ipqClear;
 $("ipqInput").onkeydown = (e) => { if (e.key === "Enter") doIpQuery($("ipqInput").value); };
+$("dkDir").onchange = dkSyncDir;
 $("dkRun").onclick = doDockerCompose;
-$("dkCopy").onclick = () => copyText($("dkOut").textContent, "✓ 已复制 docker-compose.yml");
-$("dkSample").onclick = () => { $("dkInput").value = DK_SAMPLE; doDockerCompose(); };
+$("dkCopy").onclick = () => { const out = $("dkOut").textContent; if (out) copyText(out, "✓ 已复制结果"); };
+$("dkSave").onclick = dkSaveResult;
+$("dkLoad").onclick = () => $("dkFile").click();
+$("dkFile").onchange = (e) => { const f = e.target.files[0]; if (f) dkLoadFile(f); e.target.value = ""; };
+$("dkSample").onclick = dkFillSample;
 $("dkClear").onclick = dkClear;
+dkSyncDir();
+
+$("yamlFormat").onclick = doYamlFormat;
+$("yamlMinify").onclick = doYamlMinify;
+$("yamlValidate").onclick = doYamlValidate;
+$("yamlCopy").onclick = yamlCopyResult;
+$("yamlSample").onclick = yamlFillSample;
+$("yamlClear").onclick = yamlClearAll;
+$("yamlInput").addEventListener("input", yamlUpdateCount);
 
 $("wmFile").onchange = (e) => { wmPickFiles(e.target.files); e.target.value = ""; };
 $("wmAdd").onclick = wmAddMark;

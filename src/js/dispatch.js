@@ -10,7 +10,6 @@ function doFormat() {
     case "json": return doFormatJSON();
     case "css": return doFormatCSS();
     case "html": return doFormatHTML();
-    case "java": return doFormatJava();
     case "convert": return doConvert();
   }
 }
@@ -20,7 +19,6 @@ function doMinify() {
     case "json": return doMinifyJSON();
     case "css": return doMinifyCSS();
     case "html": return doMinifyHTML();
-    case "java": return doMinifyJava();
   }
 }
 function doValidate() {
@@ -29,24 +27,22 @@ function doValidate() {
     case "json": return doValidateJSON();
     case "css": return doValidateCSS();
     case "html": return doValidateHTML();
-    case "java": return doValidateJava();
   }
 }
 
 /* ============ 格式切换 / 文件 ============ */
 const LABELS = {
   xml: "输入（原始 XML）", json: "输入（原始 JSON）", css: "输入（原始 CSS）",
-  html: "输入（原始 HTML）", java: "输入（原始 Java）", convert: "输入（XML 或 JSON）"
+  html: "输入（原始 HTML）", convert: "输入（XML 或 JSON）"
 };
 const FMT_META = {
   xml: ["XML", "美化 · 压缩 · 校验 · 可折叠树视图"],
   json: ["JSON", "美化 · 压缩 · 校验 · 高亮"],
   css: ["CSS", "美化 · 压缩 · 基础校验"],
   html: ["HTML", "美化 · 压缩（DOMParser，零依赖）"],
-  java: ["Java", "基础花括号缩进（零依赖）"],
   convert: ["XML⇄JSON", "XML 与 JSON 互转（零依赖）"]
 };
-const TOOL_FORMATS = new Set(["pw", "b64", "wm", "ipq", "dk", "urlenc", "uuid", "rnd", "hash", "rsa", "sign", "qr", "bcrypt", "ipcalc", "ts", "ssh", "mask"]);
+const TOOL_FORMATS = new Set(["pw", "b64", "wm", "ipq", "dk", "yaml", "urlenc", "uuid", "rnd", "hash", "rsa", "sign", "qr", "bcrypt", "ipcalc", "ts", "ssh", "mask"]);
 function isTool(fmt) { return TOOL_FORMATS.has(fmt); }
 const TOOL_META = {
   pw: ["密码生成", "使用浏览器安全随机数生成高强度随机密码"],
@@ -57,7 +53,8 @@ const TOOL_META = {
   ts: ["时间日期", "时间戳 / 时区 / 计算器三个页签：时间戳双向转换（秒 · 毫秒 · 纳秒，可选时区）、常用时区对照、日期加减与相差（本地，零依赖）"],
   wm: ["图片水印", "本地 Canvas 为图片批量加水印，支持多水印叠加，零网络请求"],
   ipq: ["IP 地址查询", "查询 IP 的地理位置与归属（在线请求 get.geojs.io，无需密钥）"],
-  dk: ["Docker→Compose", "docker run 命令转 docker-compose.yml（本地转换，无需联网）"],
+  dk: ["Docker ↔ Compose", "docker run 命令与 docker-compose.yml 双向转换（本地；run→compose 用引擎，compose→run 零依赖解析）"],
+  yaml: ["YAML 格式化", "YAML 格式化 / 压缩 / 校验（按相对层级重排缩进，本地零依赖）"],
   urlenc: ["URL 编解码", "标准 / 全字符两种百分号编码与解码（本地，零依赖）"],
   uuid: ["UUID / ULID", "生成 UUID v4 / v1 / NIL 与 ULID，并可解析出版本、变体、生成时间"],
   rnd: ["随机字符串", "按字符池生成随机串（crypto.getRandomValues + 拒绝采样，无取模偏差）"],
@@ -74,9 +71,9 @@ function updateForFormat() {
   $("fmtTitle").textContent = meta[0];
   $("fmtHint").textContent = meta[1];
   input.placeholder = "在此粘贴 " + (currentFormat === "convert" ? "XML 或 JSON" : currentFormat.toUpperCase()) + " 内容…";
-  const isXml = currentFormat === "xml";
-  $("btnExpandAll").style.display = isXml ? "" : "none";
-  $("btnCollapseAll").style.display = isXml ? "" : "none";
+  const hasTree = ["xml", "json", "html", "css"].includes(currentFormat);
+  $("btnExpandAll").style.display = hasTree ? "" : "none";
+  $("btnCollapseAll").style.display = hasTree ? "" : "none";
   const isConvert = currentFormat === "convert";
   $("fmtToolbar").style.display = isConvert ? "none" : "";
   $("convertToolbar").style.display = isConvert ? "" : "none";
@@ -115,17 +112,17 @@ function setDir(d) {
 }
 function saveExt() {
   if (currentFormat === "convert") return convertMode === "xml2json" ? "json" : "xml";
-  return ({ json: "json", css: "css", html: "html", java: "java" })[currentFormat] || "xml";
+  return ({ json: "json", css: "css", html: "html" })[currentFormat] || "xml";
 }
 function saveMime() {
   if (currentFormat === "convert") return convertMode === "xml2json" ? "application/json" : "application/xml";
   return ({
-    json: "application/json", css: "text/css", html: "text/html", java: "text/plain"
+    json: "application/json", css: "text/css", html: "text/html"
   })[currentFormat] || "application/xml";
 }
 function loadFile(f) {
   const ext = (f.name.split(".").pop() || "").toLowerCase();
-  if (["json", "css", "xml", "html", "java"].includes(ext)) setTab(ext);
+  if (["json", "css", "xml", "html"].includes(ext)) setTab(ext);
   const reader = new FileReader();
   reader.onload = () => { input.value = reader.result; updateCounts(); doFormat(); };
   reader.readAsText(f);

@@ -11,22 +11,22 @@ const NAV_BASE_KEY = "itemify.nav.base.v1";
 
 /* 全部功能：fmt → [显示名, 是否需联网] */
 const NAV_ITEMS = {
-  xml: ["XML", 0], json: ["JSON", 0], css: ["CSS", 0], html: ["HTML", 0], java: ["Java", 0],
+  xml: ["XML", 0], json: ["JSON", 0], css: ["CSS", 0], html: ["HTML", 0],
   convert: ["XML⇄JSON", 0],
   wm: ["图片水印", 0], ts: ["时间日期", 0],
   b64: ["Base64 编解码", 0], urlenc: ["URL 编解码", 0],
   uuid: ["UUID / ULID", 0], rnd: ["随机字符串", 0], qr: ["二维码", 0], ipcalc: ["IP 网络计算器", 0],
   hash: ["Hash 摘要", 0], rsa: ["RSA 加解密", 0], sign: ["签名 / 验签", 0], bcrypt: ["Bcrypt 哈希", 0], pw: ["密码生成", 0],
   ssh: ["SSH 密钥", 0],
-  ipq: ["IP 地址查询", 1], dk: ["Docker→Compose", 0],
+  ipq: ["IP 地址查询", 1], dk: ["Docker ↔ Compose", 0], yaml: ["YAML 格式化", 0],
   mask: ["敏感信息脱敏", 0]
 };
 
 /* 默认归类；用户改动后以 localStorage 里的为准 */
 /* 导航分类方案版本：分类重排（方案升级）时 +1，不带当前版本的旧配置与旧自定义默认一次性失效、回到新出厂布局 */
-const NAV_VERSION = 3;
+const NAV_VERSION = 4;
 const NAV_DEFAULT = [
-  { id: "c1", name: "格式化", items: ["xml", "json", "css", "html", "java", "convert"] },
+  { id: "c1", name: "格式化", items: ["xml", "json", "css", "html", "convert", "yaml"] },
   { id: "c2", name: "密钥生成", items: ["ssh", "pw", "rnd"] },
   { id: "c3", name: "编码生成", items: ["b64", "urlenc", "uuid", "qr", "ts"] },
   { id: "c4", name: "加密/安全", items: ["sign", "hash", "bcrypt", "rsa"] },

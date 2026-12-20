@@ -395,7 +395,6 @@
   .mask-out { min-height: 360px; max-height: 360px; overflow: auto; margin-top: 0; }
   .mask-stats { margin-top: 10px; font-size: 12px; color: var(--muted); line-height: 1.8; }
   .mask-hit { display: inline-block; margin: 0 6px 4px 0; padding: 1px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); color: var(--text); }
-  footer { padding: 16px 24px; color: var(--muted); font-size: 12px; text-align: center; }
 
   /* ============ 共用规范修项（A / B 两套一致） ============ */
   html { color-scheme: light; }
@@ -408,3 +407,7 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; }
   }
+
+  /* ============ 工具：YAML 格式化 ============ */
+  #tool-yaml textarea { min-height: 360px; }
+  #tool-yaml .tool-out { min-height: 360px; max-height: 360px; overflow: auto; }

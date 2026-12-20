@@ -63,7 +63,7 @@ function doFormatJSON() {
   catch (e) { setStatus("err", "JSON 错误：" + jsonErrorToLineCol(text, e.message)); clearOutput(); return; }
   const unit = INDENT_MAP[$("indent").value] || "    ";
   const result = JSON.stringify(obj, null, unit);
-  renderText(result, highlightJSON(result));
+  renderResult(buildJSONTree(obj), result);
   setStatus("ok", "✓ 已格式化");
 }
 function doMinifyJSON() {
@@ -81,4 +81,70 @@ function doValidateJSON() {
   if (!text.trim()) { setStatus("idle", "请输入 JSON 内容"); return; }
   try { JSON.parse(text); setStatus("ok", "✓ JSON 合法"); }
   catch (e) { setStatus("err", "JSON 错误：" + jsonErrorToLineCol(text, e.message)); }
+}
+
+
+/* ============ JSON 折叠树（复用 XML 的折叠交互与样式：.xn/.xh/.xc/.xf/.tw + toggleNode） ============ */
+function jsonSpan(cls, text) {
+  const s = document.createElement("span");
+  if (cls) s.className = cls;
+  s.textContent = text;
+  return s;
+}
+function jsonPrimitiveSpan(v) {
+  if (v === null) return jsonSpan("k", "null");
+  if (typeof v === "string") return jsonSpan("s", JSON.stringify(v));
+  if (typeof v === "number") return jsonSpan("n", String(v));
+  if (typeof v === "boolean") return jsonSpan("k", String(v));
+  return jsonSpan("s", JSON.stringify(v));
+}
+function buildJsonNode(value, key, depth, comma) {
+  const row = document.createElement("div");
+  row.className = "xn";
+  row.style.paddingLeft = (depth * TREE_PAD) + "px";
+  const isArr = Array.isArray(value);
+  const isObj = value !== null && typeof value === "object";
+  const h = document.createElement("div");
+  h.className = "xh";
+  if (key !== null) { h.appendChild(jsonSpan("t", JSON.stringify(key))); h.appendChild(jsonSpan("p", ": ")); }
+  if (!isArr && !isObj) {
+    h.appendChild(jsonPrimitiveSpan(value));
+    if (comma) h.appendChild(jsonSpan("p", ","));
+    row.appendChild(h);
+    return row;
+  }
+  const open = isArr ? "[" : "{";
+  const close = isArr ? "]" : "}";
+  const count = isArr ? value.length : Object.keys(value).length;
+  if (count === 0) {
+    h.appendChild(jsonSpan("p", open + close));
+    if (comma) h.appendChild(jsonSpan("p", ","));
+    row.appendChild(h);
+    return row;
+  }
+  const tw = document.createElement("span"); tw.className = "tw"; tw.textContent = "▼";
+  h.appendChild(tw);
+  h.appendChild(jsonSpan("p", open));
+  const inlineClose = document.createElement("span"); inlineClose.className = "xclose-inline"; inlineClose.textContent = " … " + close;
+  h.appendChild(inlineClose);
+  h.addEventListener("click", () => toggleNode(row));
+  row.appendChild(h);
+  const xc = document.createElement("div"); xc.className = "xc";
+  if (isArr) {
+    value.forEach(function (v, i) { xc.appendChild(buildJsonNode(v, null, depth + 1, i < value.length - 1)); });
+  } else {
+    const keys = Object.keys(value);
+    keys.forEach(function (k, i) { xc.appendChild(buildJsonNode(value[k], k, depth + 1, i < keys.length - 1)); });
+  }
+  row.appendChild(xc);
+  const xf = document.createElement("div"); xf.className = "xf";
+  xf.style.paddingLeft = (depth * TREE_PAD) + "px";
+  xf.textContent = close + (comma ? "," : "");
+  row.appendChild(xf);
+  return row;
+}
+function buildJSONTree(obj) {
+  const container = document.createElement("div");
+  container.appendChild(buildJsonNode(obj, null, 0, false));
+  return container;
 }
