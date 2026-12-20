@@ -132,6 +132,7 @@ function wmReadFile(file) {
       removeBtn.className = 'wm-remove';
       removeBtn.textContent = '×';
       removeBtn.title = '移除这张图片';
+      removeBtn.setAttribute('aria-label', '移除这张图片');
       removeBtn.onclick = function (e) { e.stopPropagation(); wmRemoveImage(item); };
 
       wrapper.appendChild(removeBtn);

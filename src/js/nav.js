@@ -249,6 +249,7 @@ function navOpBtn(text, title, handler) {
   b.className = "cat-op";
   b.textContent = text;
   b.title = title;
+  b.setAttribute("aria-label", title);
   b.onclick = handler;
   return b;
 }

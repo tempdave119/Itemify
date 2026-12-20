@@ -3,10 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Itemify · 代码格式化工具</title>
+<title>Itemify · 本地开发者工具箱</title>
+<meta name="theme-color" content="#F5F6F8">
   <link rel="stylesheet" href="css/style.css">
   </head>
 <body>
+<a class="skip-link" href="#main">跳到主要内容</a>
 <div class="app">
   <!-- 左侧只放「分类」——数量固定，不会随工具增多而变长；分类下的功能清单放在右侧顶部横向展开 -->
   <nav class="sidebar">
@@ -25,7 +27,7 @@
           <rect x="112" y="126" width="32" height="8" rx="4" fill="#fff" opacity="0.7"/>
           <rect x="112" y="142" width="32" height="8" rx="4" fill="#fff" opacity="0.45"/>
         </svg>
-        <div class="name">Itemify</div>
+        <h1 class="name">Itemify</h1>
       </div>
       <!-- 归类与功能清单都由 nav.js 渲染，便于自定义（可拖拽改归类、新建归类，配置存本地） -->
       <div class="nav-cats" id="navCats"></div>
@@ -44,7 +46,7 @@
   <div class="work">
     <nav class="nav-sub" id="navSub"></nav>
 
-  <main class="content">
+  <main class="content" id="main" tabindex="-1">
     <div class="topbar">
       <div class="fmt-title" id="fmtTitle">XML</div>
       <div class="hint" id="fmtHint"></div>
@@ -864,7 +866,7 @@
   </div><!-- /toolPanel -->
 
   <div class="status-bar">
-    <span class="status idle" id="status">等待输入…</span>
+    <span class="status idle" id="status" role="status" aria-live="polite">等待输入…</span>
   </div>
   </main>
   </div><!-- /work -->
