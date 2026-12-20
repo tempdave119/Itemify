@@ -474,11 +474,14 @@ const MASK_CATS = [
   }
 ];
 
-/* 运维排障配置预设：把这块配置发给厂商 / 同事前，把设备密钥、地址拓扑与随文个人信息一起脱掉 */
+/* 场景预设：按用途勾选相应大类的默认规则（低置信项不勾）；all 勾选全部（含低置信） */
 const MASK_PRESETS = {
-  personal: ["personal"],
-  ops: ["netconfig", "network", "personal"],
-  all: null
+  personal: { label: "个人信息", cats: ["personal"] },
+  ops: { label: "运维排障配置", cats: ["netconfig", "network", "personal"] },
+  device: { label: "设备配置", cats: ["netconfig"] },
+  debug: { label: "开发调试", cats: ["secret", "network"] },
+  finance: { label: "财务结算", cats: ["finance", "personal"] },
+  all: { label: "全部", cats: null }
 };
 
 const MASK_SAMPLE = [
@@ -623,14 +626,23 @@ function maskEnabledRuleIds() {
 }
 function maskSyncCatBoxes() {
   const all = maskRuleChecks();
+  let onTotal = 0;
+  const catNames = [];
   MASK_CATS.forEach(function (cat) {
     const list = all.filter(function (c) { return c.dataset.cat === cat.id; });
     const on = list.filter(function (c) { return c.checked; }).length;
+    onTotal += on;
+    if (on > 0) catNames.push(cat.name);
     const box = document.querySelector('#maskCats .mask-cat-head input[data-cat="' + cat.id + '"]');
     if (!box) return;
     box.checked = on === list.length && list.length > 0;
     box.indeterminate = on > 0 && on < list.length;
   });
+  const sum = $("maskRuleSummary");
+  if (sum) {
+    sum.textContent = "已选 " + catNames.length + " / " + MASK_CATS.length + " 大类 · " + onTotal + " / " + all.length + " 条规则" +
+      (catNames.length ? "（" + catNames.join("、") + "）" : "");
+  }
 }
 function maskBuildCats() {
   const box = $("maskCats");
@@ -657,6 +669,7 @@ function maskBuildCats() {
       maskRuleChecks().forEach(function (c) {
         if (c.dataset.cat === cat.id) c.checked = catChk.checked;
       });
+      maskSetPresetActive(null);
       maskSyncCatBoxes();
     };
     const rulesBox = document.createElement("div");
@@ -670,7 +683,7 @@ function maskBuildCats() {
       chk.dataset.rule = rule.id;
       chk.dataset.cat = cat.id;
       chk.checked = rule.on !== false;
-      chk.onchange = maskSyncCatBoxes;
+      chk.onchange = function () { maskSetPresetActive(null); maskSyncCatBoxes(); };
       const txt = document.createElement("span");
       txt.textContent = rule.name;
       lbl.appendChild(chk);
@@ -717,14 +730,21 @@ function maskRenderStats(hits) {
   });
 }
 function maskApplyPreset(name) {
-  const cats = MASK_PRESETS[name];
+  const preset = MASK_PRESETS[name];
+  if (!preset) return;
+  const cats = preset.cats;
   maskRuleChecks().forEach(function (c) {
     const rule = maskFindRule(c.dataset.rule);
     c.checked = !cats || (cats.indexOf(c.dataset.cat) >= 0 && rule && rule.on !== false);
   });
   maskSyncCatBoxes();
-  const label = name === "personal" ? "个人信息" : name === "ops" ? "运维排障配置" : "全部";
-  setStatus("idle", "已按「" + label + "」预设勾选，点击「脱敏」执行");
+  maskSetPresetActive(name);
+  setStatus("idle", "已按「" + preset.label + "」预设勾选，点击「脱敏」执行");
+}
+function maskSetPresetActive(name) {
+  document.querySelectorAll("#tool-mask .mask-preset").forEach(function (b) {
+    b.classList.toggle("active", b.dataset.preset === name);
+  });
 }
 function maskFindRule(id) {
   const all = maskAllRules();

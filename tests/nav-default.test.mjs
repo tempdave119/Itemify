@@ -94,10 +94,15 @@ test("没有自定义默认时，恢复默认用的是出厂布局", async funct
   if (!await ensureBrowser(t)) return;
   const got = JSON.parse(await ev(`(function () {
     navResetCats();
-    return JSON.stringify({ hasBase: navHasBase(), names: navCfg.map(function (c) { return c.name; }), fac: $('catFactory').style.display });
+    return JSON.stringify({
+      hasBase: navHasBase(), names: navCfg.map(function (c) { return c.name; }),
+      emptyCats: navCfg.filter(function (c) { return !c.items.length; }).length,
+      fac: $('catFactory').style.display
+    });
   })()`));
   assert.equal(got.hasBase, false);
-  assert.deepEqual(got.names, ["本地格式化", "工具", "编码", "生成器", "加密/安全", "网络/Web", "隐私/脱敏"]);
+  assert.deepEqual(got.names, ["格式化", "密钥生成", "编码生成", "加密/安全", "网络运维", "隐私安全"]);
+  assert.equal(got.emptyCats, 0, "出厂布局不应有空的归类");
   assert.equal(got.fac, "none", "没有自定义默认时不该显示「恢复出厂」");
 });
 
@@ -134,8 +139,8 @@ test("恢复默认回到自定义默认，而不是出厂布局", async function
     return JSON.stringify({ n0: navCfg[0].name, n2: navCfg[2].name, cats: navCfg.length });
   })()`));
   assert.equal(got.n2, "我的工具", "恢复默认应回到自己设的那套");
-  assert.equal(got.n0, "本地格式化");
-  assert.equal(got.cats, 7);
+  assert.equal(got.n0, "格式化");
+  assert.equal(got.cats, 6);
 });
 
 test("恢复出厂会清掉自定义默认并回到出厂归类", async function (t) {
@@ -150,7 +155,7 @@ test("恢复出厂会清掉自定义默认并回到出厂归类", async function
     });
   })()`));
   assert.equal(got.hasBase, false, "恢复出厂必须真的清掉自定义默认");
-  assert.equal(got.n2, "编码");
+  assert.equal(got.n2, "编码生成");
   assert.equal(got.fac, "none");
 });
 
@@ -171,18 +176,18 @@ test("自定义默认在刷新后仍然有效（落在 localStorage）", async f
   assert.equal(got.hasBase, true);
 });
 
-test("旧配置升级：新增功能回到出厂归类，不再塞进第一个归类", async function (t) {
+test("旧配置升级：缺失的新功能回到出厂归类，用户自定义保留", async function (t) {
   if (!await ensureBrowser(t)) return;
   const got = JSON.parse(await ev(`(function () {
     localStorage.clear();
-    var old = JSON.parse(JSON.stringify(NAV_DEFAULT)).filter(function (c) { return c.id !== "c8"; });
+    var old = JSON.parse(JSON.stringify(NAV_DEFAULT)).filter(function (c) { return c.id !== "c3"; });
     old[0].name = "我的格式化";
     old.push({ id: "cx_custom", name: "自定义", items: [] });
-    localStorage.setItem("itemify.nav.v1", JSON.stringify({ cats: old }));
+    localStorage.setItem("itemify.nav.v1", JSON.stringify({ v: 3, cats: old }));
     navLoad(); navRender();
     var cur = navCfg.map(function (c) { return { id: c.id, name: c.name, items: c.items.slice() }; });
     localStorage.clear();
-    localStorage.setItem("itemify.nav.base.v1", JSON.stringify({ cats: old }));
+    localStorage.setItem("itemify.nav.base.v1", JSON.stringify({ v: 3, cats: old }));
     navLoad();
     var fromBase = navCfg.map(function (c) { return { id: c.id, name: c.name, items: c.items.slice() }; });
     localStorage.clear();
@@ -191,43 +196,63 @@ test("旧配置升级：新增功能回到出厂归类，不再塞进第一个�
   })()`));
   [got.cur, got.fromBase].forEach(function (cats) {
     const c1 = cats.filter(function (c) { return c.id === "c1"; })[0];
-    const c8 = cats.filter(function (c) { return c.id === "c8"; })[0];
-    assert.ok(c1 && c1.items.indexOf("mask") < 0, "mask 不应出现在本地格式化：" + JSON.stringify(c1));
-    assert.ok(c8, "应新建出厂归类「隐私/脱敏」：" + JSON.stringify(cats.map(function (c) { return c.name; })));
-    assert.equal(c8.name, "隐私/脱敏");
-    assert.deepEqual(c8.items, ["mask"]);
+    const c3 = cats.filter(function (c) { return c.id === "c3"; })[0];
+    assert.ok(c1 && c1.items.indexOf("b64") < 0, "b64 不应出现在格式化：" + JSON.stringify(c1));
+    assert.ok(c3, "应新建出厂归类「编码生成」：" + JSON.stringify(cats.map(function (c) { return c.name; })));
+    assert.equal(c3.name, "编码生成");
+    assert.deepEqual(c3.items.slice().sort(), ["b64", "qr", "ts", "urlenc", "uuid"]);
     assert.ok(c1.items.indexOf("convert") >= 0, "已有归类内容被破坏");
   });
   assert.equal(got.cur[0].name, "我的格式化", "用户自定义归类名不应被覆盖");
   assert.ok(got.cur.some(function (c) { return c.id === "cx_custom"; }), "用户自建归类不应丢失");
 });
 
-test("旧配置含已移除功能：js / sql 丢弃，空掉的「在线格式化」归类消失", async function (t) {
+test("旧方案配置（无版本号）一次性重置为新 6 类出厂布局，旧自定义默认失效", async function (t) {
   if (!await ensureBrowser(t)) return;
   const got = JSON.parse(await ev(`(function () {
     localStorage.clear();
-    var old = [
+    var legacy = [
       { id: "c1", name: "本地格式化", items: ["xml", "json", "css", "html", "java", "convert"] },
-      { id: "c2", name: "在线格式化", items: ["js", "sql"] },
       { id: "c3", name: "工具", items: ["wm", "ts"] },
       { id: "c4", name: "编码", items: ["b64", "urlenc"] },
       { id: "c5", name: "生成器", items: ["uuid", "rnd", "qr", "ipcalc"] },
       { id: "c6", name: "加密/安全", items: ["hash", "rsa", "sign", "bcrypt", "pw", "ssh"] },
       { id: "c7", name: "网络/Web", items: ["ipq", "dk"] },
-      { id: "c8", name: "隐私/脱敏", items: ["mask"] },
-      { id: "cx_empty", name: "我的空归类", items: [] }
+      { id: "c8", name: "隐私/脱敏", items: ["mask"] }
     ];
-    localStorage.setItem("itemify.nav.v1", JSON.stringify({ cats: old }));
+    localStorage.setItem("itemify.nav.v1", JSON.stringify({ cats: legacy }));
+    localStorage.setItem("itemify.nav.base.v1", JSON.stringify({ cats: legacy }));
+    var hasBaseLegacy = navHasBase();
     navLoad(); navRender();
     return JSON.stringify({
-      cats: navCfg,
-      jsLeft: document.querySelector('.nav-item[data-fmt="js"]') !== null,
-      sqlLeft: document.querySelector('.nav-item[data-fmt="sql"]') !== null
+      hasBaseLegacy: hasBaseLegacy,
+      names: navCfg.map(function (c) { return c.name; }),
+      total: navCfg.reduce(function (n, c) { return n + c.items.length; }, 0),
+      navButtons: document.querySelectorAll("#navSub .nav-item").length
     });
   })()`));
-  assert.ok(!got.cats.some(function (c) { return c.id === "c2" || c.name === "在线格式化"; }), "空掉的在线格式化归类应移除：" + JSON.stringify(got.cats.map(function (c) { return c.name; })));
-  got.cats.forEach(function (c) { assert.ok(c.items.indexOf("js") < 0 && c.items.indexOf("sql") < 0, JSON.stringify(c)); });
-  assert.equal(got.jsLeft, false, "导航中不应再有 JS 入口");
-  assert.equal(got.sqlLeft, false, "导航中不应再有 SQL 入口");
-  assert.deepEqual(got.cats.map(function (c) { return c.name; }), ["本地格式化", "工具", "编码", "生成器", "加密/安全", "网络/Web", "隐私/脱敏", "我的空归类"]);
+  assert.equal(got.hasBaseLegacy, false, "旧方案的自定义默认应失效");
+  assert.deepEqual(got.names, ["格式化", "密钥生成", "编码生成", "加密/安全", "网络运维", "隐私安全"]);
+  assert.equal(got.total, 23, "新出厂布局应覆盖全部 23 个功能");
+  assert.equal(got.navButtons, 23);
+});
+
+test("当前版本配置含未知功能：丢弃未知项与空掉的归类，用户空归类保留", async function (t) {
+  if (!await ensureBrowser(t)) return;
+  const got = JSON.parse(await ev(`(function () {
+    localStorage.clear();
+    var cfg = JSON.parse(JSON.stringify(NAV_DEFAULT));
+    cfg.push({ id: "c9", name: "在线格式化", items: ["js", "sql"] });
+    cfg.push({ id: "cx_empty", name: "我的空归类", items: [] });
+    localStorage.setItem("itemify.nav.v1", JSON.stringify({ v: 3, cats: cfg }));
+    navLoad(); navRender();
+    return JSON.stringify({
+      names: navCfg.map(function (c) { return c.name; }),
+      items: navCfg.reduce(function (n, c) { return n + c.items.length; }, 0),
+      jsLeft: document.querySelector('.nav-item[data-fmt="js"]') !== null
+    });
+  })()`));
+  assert.deepEqual(got.names, ["格式化", "密钥生成", "编码生成", "加密/安全", "网络运维", "隐私安全", "我的空归类"]);
+  assert.equal(got.items, 23);
+  assert.equal(got.jsLeft, false);
 });

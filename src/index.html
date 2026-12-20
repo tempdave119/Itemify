@@ -806,9 +806,12 @@
       <p class="tool-intro">按分类识别并脱敏文本中的敏感信息：个人信息、网络与基础设施、网络设备配置导出（交换机 / 路由器 / 防火墙 / AC）、凭证密钥、财务信息。纯本地正则 + 校验和 + 上下文规则，零依赖、零联网；结果仅供分享前降低泄露风险，仍需人工复核。</p>
       <div class="toolbar">
         <span class="hint">场景预设</span>
-        <button id="maskPresetPersonal">个人信息</button>
-        <button id="maskPresetOps">运维排障配置</button>
-        <button id="maskPresetAll">全部</button>
+        <button class="mask-preset" data-preset="personal" id="maskPresetPersonal">个人信息</button>
+        <button class="mask-preset" data-preset="ops" id="maskPresetOps">运维排障配置</button>
+        <button class="mask-preset" data-preset="device" id="maskPresetDevice">设备配置</button>
+        <button class="mask-preset" data-preset="debug" id="maskPresetDebug">开发调试</button>
+        <button class="mask-preset" data-preset="finance" id="maskPresetFinance">财务结算</button>
+        <button class="mask-preset" data-preset="all" id="maskPresetAll">全部</button>
         <span class="spacer"></span>
         <label class="chk">脱敏方式
           <select id="maskMode">
@@ -818,16 +821,6 @@
             <option value="hash">哈希（SHA-256 前 12 位）</option>
           </select>
         </label>
-      </div>
-      <div class="mask-cats" id="maskCats"></div>
-      <div class="toolbar">
-        <button class="primary" id="maskRun">脱敏</button>
-        <button id="maskCopy">复制结果</button>
-        <button id="maskSave">保存结果</button>
-        <button id="maskSample">填入示例</button>
-        <button id="maskLoad">载入文件</button>
-        <button id="maskClear">清空</button>
-        <input type="file" id="maskFile" style="display:none" accept=".txt,.conf,.cfg,.log,.json,.env,.yaml,.yml,.xml,.ini,.properties,.csv,text/plain">
       </div>
       <div class="panes">
         <div class="pane">
@@ -839,7 +832,20 @@
           <div class="tool-out mask-out" id="maskOut"></div>
         </div>
       </div>
+      <div class="toolbar">
+        <button class="primary" id="maskRun">脱敏</button>
+        <button id="maskCopy">复制结果</button>
+        <button id="maskSave">保存结果</button>
+        <button id="maskSample">填入示例</button>
+        <button id="maskLoad">载入文件</button>
+        <button id="maskClear">清空</button>
+        <input type="file" id="maskFile" style="display:none" accept=".txt,.conf,.cfg,.log,.json,.env,.yaml,.yml,.xml,.ini,.properties,.csv,text/plain">
+      </div>
       <div class="mask-stats" id="maskStats"></div>
+      <details class="mask-rules-box" id="maskRulesBox">
+        <summary>规则范围：<span id="maskRuleSummary"></span></summary>
+        <div class="mask-cats" id="maskCats"></div>
+      </details>
     </section>
 
   </div><!-- /toolPanel -->

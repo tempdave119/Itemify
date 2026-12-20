@@ -133,6 +133,9 @@ $("maskFile").onchange = (e) => { const f = e.target.files[0]; if (f) maskLoadFi
 $("maskClear").onclick = maskClearAll;
 $("maskPresetPersonal").onclick = () => maskApplyPreset("personal");
 $("maskPresetOps").onclick = () => maskApplyPreset("ops");
+$("maskPresetDevice").onclick = () => maskApplyPreset("device");
+$("maskPresetDebug").onclick = () => maskApplyPreset("debug");
+$("maskPresetFinance").onclick = () => maskApplyPreset("finance");
 $("maskPresetAll").onclick = () => maskApplyPreset("all");
 $("maskInput").addEventListener("input", maskUpdateCount);
 $("maskInput").addEventListener("dragover", (e) => e.preventDefault());

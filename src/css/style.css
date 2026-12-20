@@ -372,6 +372,12 @@
   .wm-preview:hover .wm-remove { opacity: 1; }
   .wm-remove:hover { background: var(--error); color: #fff; }
   /* ============ 工具：敏感信息脱敏 ============ */
+  .mask-preset.active { background: var(--primary); border-color: var(--primary); color: #fff; box-shadow: 0 2px 6px rgba(47, 111, 237, .32); }
+  .mask-preset.active:hover { background: var(--primary-hover); border-color: var(--primary-hover); box-shadow: 0 4px 12px rgba(47, 111, 237, .34); }
+  .mask-rules-box { margin-top: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+  .mask-rules-box summary { cursor: pointer; padding: 10px 14px; font-size: 13px; font-weight: 600; user-select: none; }
+  .mask-rules-box[open] summary { border-bottom: 1px solid var(--border); }
+  .mask-rules-box .mask-cats { margin: 0; padding: 12px; }
   .mask-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin: 12px 0; align-items: start; }
   .mask-cat { border: 1px solid var(--border); border-radius: 10px; background: var(--panel); padding: 10px 12px; }
   .mask-cat-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin-bottom: 8px; cursor: pointer; }

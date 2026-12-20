@@ -111,7 +111,7 @@ test("五类规则就位，低置信默认关闭，面板勾选与默认规则�
   assert.equal(info.domChecked, info.enabled, "面板默认勾选数应等于默认启用规则数");
 });
 
-test("入口独立：新归类「隐私/脱敏」且能打开脱敏面板", async function (t) {
+test("入口独立：归类「隐私安全」且能打开脱敏面板", async function (t) {
   if (!await ensureBrowser(t)) return;
   const got = JSON.parse(await ev(`(function () {
     setTab("mask");
@@ -125,12 +125,12 @@ test("入口独立：新归类「隐私/脱敏」且能打开脱敏面板", asyn
       totalCats: navCfg.length
     });
   })()`));
-  assert.equal(got.catName, "隐私/脱敏");
-  assert.deepEqual(got.items, ["mask"]);
+  assert.equal(got.catName, "隐私安全");
+  assert.deepEqual(got.items, ["mask", "wm"]);
   assert.equal(got.active, true);
   assert.equal(got.toolShown, true);
   assert.equal(got.title, "敏感信息脱敏");
-  assert.equal(got.totalCats, 7);
+  assert.equal(got.totalCats, 6);
 });
 
 test("个人信息：手机号 / 邮箱 / 身份证 / 护照 / 座机 / 车牌按掩码脱敏", async function (t) {
@@ -339,6 +339,63 @@ test("面板端到端：预设勾选、脱敏、命中统计、占位符切换�
   assert.ok(got.emptySt.text.includes("请先输入"), got.emptySt.text);
   assert.equal(got.lastOut, "");
   assert.equal(got.outEmpty, "");
+});
+
+test("面板布局与场景预设：文本框可见、规则区折叠、预设选中态与手动改动清除", async function (t) {
+  if (!await ensureBrowser(t)) return;
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  const got = JSON.parse(await ev(`(function () {
+    setTab("mask");
+    var presets = Array.from(document.querySelectorAll("#tool-mask .mask-preset"));
+    var box = document.getElementById("maskRulesBox");
+    var input = document.getElementById("maskInput");
+    var cats = document.getElementById("maskCats");
+    var rect = input.getBoundingClientRect();
+    function enabledCats() {
+      return Array.from(new Set(maskEnabledRuleIds().map(function (id) { return maskFindRule(id).catId; }))).sort();
+    }
+    function activePresets() {
+      return Array.from(document.querySelectorAll("#tool-mask .mask-preset.active")).map(function (b) { return b.dataset.preset; });
+    }
+    maskApplyPreset("device");
+    var devCats = enabledCats(); var activeDevice = activePresets();
+    maskApplyPreset("debug");
+    var dbgCats = enabledCats();
+    maskApplyPreset("finance");
+    var finCats = enabledCats();
+    maskApplyPreset("ops");
+    var activeOps = activePresets();
+    var summary = document.getElementById("maskRuleSummary").textContent;
+    document.querySelector("#maskCats input[data-rule]").click();
+    var activeAfterManual = activePresets().length;
+    document.getElementById("maskPresetPersonal").click();
+    var activeAfterClick = activePresets();
+    return JSON.stringify({
+      labels: presets.map(function (b) { return b.textContent; }),
+      rulesOpenByDefault: box.open,
+      inputBeforeCats: !!(input.compareDocumentPosition(cats) & Node.DOCUMENT_POSITION_FOLLOWING),
+      inputVisible: rect.height > 0 && rect.top >= 0 && rect.bottom <= window.innerHeight,
+      rectTop: Math.round(rect.top), rectBottom: Math.round(rect.bottom), vh: window.innerHeight,
+      devCats: devCats, activeDevice: activeDevice, dbgCats: dbgCats, finCats: finCats,
+      activeOps: activeOps, summary: summary, activeAfterManual: activeAfterManual,
+      activeAfterClick: activeAfterClick,
+      summaryPersonal: document.getElementById("maskRuleSummary").textContent
+    });
+  })()`));
+  await cdp("Emulation.clearDeviceMetricsOverride", {});
+  assert.deepEqual(got.labels, ["个人信息", "运维排障配置", "设备配置", "开发调试", "财务结算", "全部"]);
+  assert.equal(got.rulesOpenByDefault, false, "规则区默认应折叠");
+  assert.equal(got.inputBeforeCats, true, "文本框应排在规则区之前");
+  assert.equal(got.inputVisible, true, "1280×900 首屏应完整看到文本框：top=" + got.rectTop + " bottom=" + got.rectBottom + " vh=" + got.vh);
+  assert.deepEqual(got.devCats, ["netconfig"]);
+  assert.deepEqual(got.activeDevice, ["device"], "预设按钮应有选中态且唯一");
+  assert.deepEqual(got.dbgCats, ["network", "secret"]);
+  assert.deepEqual(got.finCats, ["finance", "personal"]);
+  assert.deepEqual(got.activeOps, ["ops"]);
+  assert.ok(got.summary.includes("已选 3 / 5 大类"), got.summary);
+  assert.equal(got.activeAfterManual, 0, "手动改勾选后应清除预设选中态");
+  assert.deepEqual(got.activeAfterClick, ["personal"], "点预设按钮应恢复选中态");
+  assert.ok(got.summaryPersonal.includes("已选 1 / 5 大类"), got.summaryPersonal);
 });
 
 test("大文本性能：1 万行设备配置在可接受时间内完成且无漏脱", async function (t) {

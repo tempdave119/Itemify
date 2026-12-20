@@ -23,14 +23,15 @@ const NAV_ITEMS = {
 };
 
 /* 默认归类；用户改动后以 localStorage 里的为准 */
+/* 导航分类方案版本：分类重排（方案升级）时 +1，不带当前版本的旧配置与旧自定义默认一次性失效、回到新出厂布局 */
+const NAV_VERSION = 3;
 const NAV_DEFAULT = [
-  { id: "c1", name: "本地格式化", items: ["xml", "json", "css", "html", "java", "convert"] },
-  { id: "c3", name: "工具", items: ["wm", "ts"] },
-  { id: "c4", name: "编码", items: ["b64", "urlenc"] },
-  { id: "c5", name: "生成器", items: ["uuid", "rnd", "qr", "ipcalc"] },
-  { id: "c6", name: "加密/安全", items: ["hash", "rsa", "sign", "bcrypt", "pw", "ssh"] },
-  { id: "c7", name: "网络/Web", items: ["ipq", "dk"] },
-  { id: "c8", name: "隐私/脱敏", items: ["mask"] }
+  { id: "c1", name: "格式化", items: ["xml", "json", "css", "html", "java", "convert"] },
+  { id: "c2", name: "密钥生成", items: ["ssh", "pw", "rnd"] },
+  { id: "c3", name: "编码生成", items: ["b64", "urlenc", "uuid", "qr", "ts"] },
+  { id: "c4", name: "加密/安全", items: ["sign", "hash", "bcrypt", "rsa"] },
+  { id: "c5", name: "网络运维", items: ["ipcalc", "ipq", "dk"] },
+  { id: "c6", name: "隐私安全", items: ["mask", "wm"] }
 ];
 
 let navCfg = [];
@@ -87,27 +88,30 @@ function navNormalize(o) {
 function navBaseCfg() {
   try {
     const raw = localStorage.getItem(NAV_BASE_KEY);
-    const cats = raw ? navNormalize(JSON.parse(raw)) : null;
+    const o = raw ? JSON.parse(raw) : null;
+    const cats = o && o.v === NAV_VERSION ? navNormalize(o) : null;
     if (cats) return cats;
   } catch (e) { /* 坏了就当没设过 */ }
   return JSON.parse(JSON.stringify(NAV_DEFAULT));
 }
 function navHasBase() {
   try {
-    return !!navNormalize(JSON.parse(localStorage.getItem(NAV_BASE_KEY) || "null"));
+    const o = JSON.parse(localStorage.getItem(NAV_BASE_KEY) || "null");
+    return !!(o && o.v === NAV_VERSION && navNormalize(o));
   } catch (e) { return false; }
 }
 function navLoad() {
   let cfg = null;
   try {
     const raw = localStorage.getItem(NAV_STORE_KEY);
-    if (raw) cfg = navNormalize(JSON.parse(raw));
+    const o = raw ? JSON.parse(raw) : null;
+    if (o && o.v === NAV_VERSION) cfg = navNormalize(o);
   } catch (e) { /* 解析失败就走默认 */ }
   navCfg = cfg || navBaseCfg();
   navCurCat = navCfg[0].id;
 }
 function navSave() {
-  try { localStorage.setItem(NAV_STORE_KEY, JSON.stringify({ cats: navCfg })); } catch (e) { /* 存不了就算了，不影响本次使用 */ }
+  try { localStorage.setItem(NAV_STORE_KEY, JSON.stringify({ v: NAV_VERSION, cats: navCfg })); } catch (e) { /* 存不了就算了，不影响本次使用 */ }
 }
 function navFmtName(fmt) { return NAV_ITEMS[fmt] ? NAV_ITEMS[fmt][0] : fmt; }
 
@@ -442,7 +446,7 @@ function navSetBase() {
   if (!navEditMode) return;
   if (!window.confirm("把当前布局设为默认？\n之后点「恢复默认」就回到这套；出厂归类可用「恢复出厂」找回。\n本次改动也会一并保存。")) return;
   try {
-    localStorage.setItem(NAV_BASE_KEY, JSON.stringify({ cats: navCfg }));
+    localStorage.setItem(NAV_BASE_KEY, JSON.stringify({ v: NAV_VERSION, cats: navCfg }));
   } catch (e) {
     setStatus("err", "写入失败：浏览器不允许写本地存储，这套布局没能设为默认");
     return;
