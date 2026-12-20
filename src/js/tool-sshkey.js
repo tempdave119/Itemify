@@ -8,22 +8,31 @@
 
 const SSH_SCENES = [
   {
-    id: "yunxiao",
-    name: "云效 Codeup（阿里云）",
-    comment: "yunxiao-codeup",
-    /* 专属版 Host 由「站点用户名-站点区域」拼出；两段都不预设，避免把具体站点的信息写进代码。公共云可直接手改 Host 覆盖 */
+    id: "yunxiao_region",
+    name: "云效 Codeup · Region 版",
+    /* Region 版（地域组织）：组织专属域名，Host 由「站点用户名-站点区域」拼出；站点用户名不预设，避免把具体站点写进代码；站点区域默认 cn-shenzhen */
     hostTpl: "{user}-{region}.devops.aliyuncs.com",
-    region: "",
+    region: "cn-shenzhen",
     user: "",
     userLabel: "站点用户名",
-    hint: "",
+    userEditable: true,
+    hint: "Region 版（地域组织）：Host 由「站点用户名-站点区域」拼出（组织专属域名）",
+    platform: "云效：头像 → 个人设置 → SSH 公钥",
+    fp: "云效控制台显示的是 MD5 指纹"
+  },
+  {
+    id: "yunxiao_center",
+    name: "云效 Codeup · 中心版",
+    /* 中心版（公共云）：统一域名，固定用户名 git */
+    host: "codeup.aliyun.com",
+    user: "git",
+    hint: "中心版（公共云）：统一域名 codeup.aliyun.com、用户名 git",
     platform: "云效：头像 → 个人设置 → SSH 公钥",
     fp: "云效控制台显示的是 MD5 指纹"
   },
   {
     id: "github",
     name: "GitHub",
-    comment: "github",
     host: "github.com",
     user: "git",
     hint: "GitHub 固定用 Host github.com、用户名 git",
@@ -58,7 +67,7 @@ function shPath(p) {
 /* 用户手动改过的字段：切场景时不再被该场景的默认值覆盖。
  * 文件名额外还有一层语义：换算法时视为重新取默认名（见 sshSyncType）。
  * 想整体退回场景默认，点「↺ 恢复场景默认」。 */
-const sshTouched = { file: false, comment: false, host: false, user: false, region: false };
+const sshTouched = { file: false, comment: false, user: false, region: false };
 /* 短码字符池：去掉容易看错的 i l o 0 1，4 位约百万种组合 */
 const SSH_ID_POOL = "abcdefghjkmnpqrstuvwxyz23456789";
 function sshShortId() {
@@ -66,16 +75,34 @@ function sshShortId() {
   for (let i = 0; i < 4; i++) s += SSH_ID_POOL[secureRandomInt(SSH_ID_POOL.length)];
   return s;
 }
-/* 默认文件名 = 算法_场景_短码：既区分平台，也避免同一平台重复生成时互相覆盖 */
+/* 场景段：Region 版用 yunxiao_<站点用户名>（没填 / 含非法字符时退回 yunxiao_region），中心版 yunxiao_center、GitHub github。
+ * 默认文件名 = 算法_场景段_短码；默认备注 = 场景段-YYMMDDHHmmss */
+function sshSceneTag() {
+  const s = sshScene();
+  const userTag = $("sshUser").value.trim().replace(/[^A-Za-z0-9._-]+/g, "_");
+  return s.userEditable ? "yunxiao_" + (userTag || "region") : s.id;
+}
+/* 短码 / 备注时间戳单独存一份、只在切场景（换算法）时重抽 —— 打站点用户名时文件名 / 备注要实时跟着变，短码与时间戳不能跟着抖 */
+let sshFileShort = sshShortId();
+function sshShortStamp() {
+  const d = new Date();
+  const p = function (n) { return String(n).padStart(2, "0"); };
+  return String(d.getFullYear()).slice(-2) + p(d.getMonth() + 1) + p(d.getDate()) + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+}
+let sshCommentStamp = sshShortStamp();
 function sshDefaultFile() {
   const base = $("sshType").value === "rsa" ? "id_rsa" : "id_ed25519";
-  return base + "_" + sshScene().id + "_" + sshShortId();
+  return base + "_" + sshSceneTag() + "_" + sshFileShort;
+}
+function sshDefaultComment() {
+  return sshSceneTag() + "-" + sshCommentStamp;
 }
 function sshOpts() {
   const type = $("sshType").value;
   const dir = ($("sshDir").value.trim() || "~/.ssh").replace(/\/+$/, "");
   const file = $("sshFile").value.trim() || (type === "rsa" ? "id_rsa" : "id_ed25519");
   const keyPath = dir + "/" + file;
+  const sc = sshScene();
   return {
     type: type,
     bits: $("sshBits").value,
@@ -87,8 +114,9 @@ function sshOpts() {
     usePass: $("sshUsePass").checked,
     pass: $("sshPass").value,
     writeConfig: $("sshWriteConfig").checked,
-    host: $("sshHost").value.trim(),
-    user: $("sshUser").value.trim()
+    host: sshHostValue(),
+    /* 只有 Region 版可填站点用户名，中心版 / GitHub 固定 git */
+    user: sc.userEditable ? $("sshUser").value.trim() : sc.user
   };
 }
 function sshCmd(o) {
@@ -113,9 +141,12 @@ function sshConfig(o) {
   L.push("  HostName " + o.host);
   L.push("  # ↑ 真实主机名。与别名相同时可省，写上是为了日后把别名改短时不用再补");
   L.push("  User " + o.user);
-  L.push("  # ↑ 登录用户名。" + (o.user === "git"
+  const sid = sshScene().id;
+  L.push("  # ↑ 登录用户名。" + (sid === "github"
     ? "GitHub 固定用 git"
-    : "云效专属版必须填实例标识，填 git 会一直 Permission denied"));
+    : sid === "yunxiao_center"
+      ? "云效中心版（公共云）固定用 git"
+      : "云效 Region 版必须填站点用户名（实例标识），填 git 会一直 Permission denied"));
   L.push("  IdentityFile " + o.keyPath);
   L.push("  # ↑ 用哪把私钥 —— 与脚本里生成的那把是同一个路径");
   L.push("  IdentitiesOnly yes");
@@ -466,35 +497,77 @@ function sshRender() {
   };
 }
 
-/* Host 框按内容长度定宽：github.com 不该占掉云效实例域名那么宽 */
-function sshFitHost() {
+/* Host 以纯文本展示（可选中复制）：dataset.value 存真实 Host，空时文本区显示占位样式 */
+function sshHostValue() {
+  return ($("sshHost").dataset.value || "").trim();
+}
+function sshRenderHost() {
   const el = $("sshHost");
-  if (!el) return;
-  const len = (el.value || "").length;
-  el.style.width = Math.min(48, Math.max(14, len + 3)) + "ch";
+  const v = sshHostValue();
+  el.textContent = v || el.dataset.ph || "";
+  el.classList.toggle("placeholder", !v);
+}
+function sshSetHost(v) {
+  $("sshHost").dataset.value = v || "";
+  sshRenderHost();
 }
 /* 云效专属版的 Host = 站点用户名-站点区域.devops.aliyuncs.com（两段都是变量，任一为空就不拼）；其他场景用固定 host */
+const SSH_REGION_CUSTOM = "__custom__";
+/* 站点区域是下拉（华东1 / 华东2 / 华北2 / 华南1 + 手工填写）；选「手工填写」时取旁边输入框的值 */
+function sshRegionValue() {
+  const sel = $("sshRegion");
+  if (!sel) return "";
+  return sel.value === SSH_REGION_CUSTOM ? $("sshRegionCustom").value.trim() : sel.value.trim();
+}
+function sshSyncRegionCustom() {
+  /* 站点区域列始终保留（宽度固定不跳动）：Region 版显示下拉（选「手工填写」时带输入框），其余场景显示固定文本「—」 */
+  const regionMode = !!sshScene().hostTpl;
+  const custom = regionMode && $("sshRegion").value === SSH_REGION_CUSTOM;
+  $("sshRegion").style.display = regionMode ? "" : "none";
+  $("sshRegionCustom").style.display = custom ? "" : "none";
+  $("sshRegionFixed").style.display = regionMode ? "none" : "";
+}
 function sshSceneHost(s) {
   if (!s.hostTpl) return s.host;
   const user = $("sshUser").value.trim();
-  const region = $("sshRegion").value.trim();
+  const region = sshRegionValue();
   return user && region ? s.hostTpl.replace("{user}", user).replace("{region}", region) : "";
+}
+/* Host 未拼出时的占位提示：站点区域已知就显示拼出样式（如 <站点用户名>-cn-shenzhen.devops.aliyuncs.com） */
+function sshSyncHostPlaceholder(s) {
+  const el = $("sshHost");
+  if (!el) return;
+  let ph = "";
+  if (s.hostTpl) {
+    const region = sshRegionValue();
+    ph = region ? "<站点用户名>-" + region + ".devops.aliyuncs.com" : "填好站点用户名与站点区域后自动拼出";
+  }
+  el.dataset.ph = ph;
+  sshRenderHost();
 }
 function sshFillScene() {
   const s = sshScene();
-  if (!sshTouched.comment) $("sshComment").value = s.comment;
-  if (!sshTouched.user) $("sshUser").value = s.user;
-  $("sshRegionWrap").style.display = s.hostTpl ? "" : "none";
+  const editableUser = !!s.userEditable;
+  if (editableUser && !sshTouched.user) $("sshUser").value = s.user;
+  if (!sshTouched.comment) { sshCommentStamp = sshShortStamp(); $("sshComment").value = sshDefaultComment(); }
+  /* 只有 Region 版可填站点用户名；中心版 / GitHub 的用户名固定 git，显示为纯文本 */
+  $("sshUser").style.display = editableUser ? "" : "none";
+  $("sshUserFixed").style.display = editableUser ? "none" : "";
+  $("sshUserFixed").textContent = editableUser ? "" : s.user;
   $("sshUserLabel").textContent = s.userLabel || "用户名";
-  if (s.hostTpl && !sshTouched.region) $("sshRegion").value = s.region;
-  if (!sshTouched.host) $("sshHost").value = sshSceneHost(s);
-  if (!sshTouched.file) $("sshFile").value = sshDefaultFile();
-  sshFitHost();
+  if (s.hostTpl && !sshTouched.region) {
+    $("sshRegion").value = s.region;
+    $("sshRegionCustom").value = "";
+  }
+  sshSyncRegionCustom();
+  sshSyncHostPlaceholder(s);
+  sshSetHost(sshSceneHost(s));
+  if (!sshTouched.file) { sshFileShort = sshShortId(); $("sshFile").value = sshDefaultFile(); }
   sshRender();
 }
 /* 把四个字段整体退回当前场景的默认值（用过「恢复场景默认」才需要这个出口） */
 function sshResetScene() {
-  sshTouched.file = sshTouched.comment = sshTouched.host = sshTouched.user = sshTouched.region = false;
+  sshTouched.file = sshTouched.comment = sshTouched.user = sshTouched.region = false;
   sshFillScene();
   setStatus("ok", "✓ 已恢复「" + sshScene().name + "」的默认值");
 }
@@ -502,6 +575,7 @@ function sshSyncType() {
   const isRsa = $("sshType").value === "rsa";
   $("sshBitsWrap").style.display = isRsa ? "" : "none";
   sshTouched.file = false;         // 换算法视为重新取默认名
+  sshFileShort = sshShortId();
   $("sshFile").value = sshDefaultFile();
   sshRender();
 }
@@ -527,24 +601,32 @@ function sshBind() {
   $("sshUsePass").onchange = sshSyncPass;
   $("sshRegen").onclick = function () { $("sshPass").value = sshGenPass(); sshRender(); };
   /* 手改过就记账：切场景不再覆盖这几项（文件名另有换算法重置的规则） */
-  [["sshFile", "file"], ["sshComment", "comment"], ["sshHost", "host"], ["sshUser", "user"], ["sshRegion", "region"]]
+  [["sshFile", "file"], ["sshComment", "comment"], ["sshUser", "user"]]
     .forEach(function (pair) {
       $(pair[0]).addEventListener("input", function () { sshTouched[pair[1]] = true; });
     });
-  /* 站点用户名 / 站点区域变动时，若 Host 没被手改过就跟着重拼（须排在 sshRender 之前） */
-  ["sshUser", "sshRegion"].forEach(function (id) {
-    $(id).addEventListener("input", function () {
-      const s = sshScene();
-      if (s.hostTpl && !sshTouched.host) {
-        $("sshHost").value = sshSceneHost(s);
-        sshFitHost();
-      }
-    });
+  /* 站点用户名变动时，Host 跟着重拼（须排在 sshRender 之前）；没手改过文件名的话文件名里的用户名段也跟着变 */
+  $("sshUser").addEventListener("input", function () {
+    const s = sshScene();
+    sshSyncHostPlaceholder(s);
+    if (s.hostTpl) sshSetHost(sshSceneHost(s));
+    if (!sshTouched.file) $("sshFile").value = sshDefaultFile();
+    if (!sshTouched.comment) $("sshComment").value = sshDefaultComment();
   });
-  ["sshDir", "sshFile", "sshComment", "sshHost", "sshUser", "sshRegion", "sshPass"].forEach(function (id) {
+  /* 站点区域下拉 / 手工填写框变动：视为手改区域，Host 跟随重拼 */
+  const onRegionChange = function () {
+    sshTouched.region = true;
+    const s = sshScene();
+    sshSyncRegionCustom();
+    sshSyncHostPlaceholder(s);
+    if (s.hostTpl) sshSetHost(sshSceneHost(s));
+    sshRender();
+  };
+  $("sshRegion").addEventListener("change", onRegionChange);
+  $("sshRegionCustom").addEventListener("input", onRegionChange);
+  ["sshDir", "sshFile", "sshComment", "sshUser", "sshPass"].forEach(function (id) {
     $(id).addEventListener("input", sshRender);
   });
-  $("sshHost").addEventListener("input", sshFitHost);
   $("sshBits").addEventListener("change", sshRender);
   $("sshWriteConfig").addEventListener("change", function () {
     $("sshCfgRow").style.display = $("sshWriteConfig").checked ? "" : "none";
@@ -554,7 +636,7 @@ function sshBind() {
   $("sshCopyAll").onclick = function () { copyText(sshScript(sshOpts()), "✓ 已复制完整脚本"); };
   $("sshCopyPub").onclick = function () {
     const o = sshOpts();
-    if (!o.host) { setStatus("err", "请先填写站点用户名与站点区域（或手动填写 Host）"); return; }
+    if (!o.host) { setStatus("err", "请先填写站点用户名与站点区域（Host 由它们自动拼出）"); return; }
     copyText(sshConfig(o), "✓ 已复制 config 片段");
   };
   $("sshGen").onclick = sshDoGen;
@@ -562,3 +644,14 @@ function sshBind() {
   sshFillScene();
 }
 sshBind();
+/* 浏览器回退 / 刷新时可能还原输入框的值但不触发 input 事件：页面对齐一次 —— Host 为空而用户名已有值时补拼 */
+window.addEventListener("pageshow", function () {
+  const s = sshScene();
+  if (s.hostTpl && !sshHostValue() && $("sshUser").value.trim()) {
+    const v = sshSceneHost(s);
+    if (v) {
+      sshSetHost(v);
+      sshRender();
+    }
+  }
+});

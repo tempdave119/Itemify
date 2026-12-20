@@ -369,7 +369,7 @@
         </div>
         <div class="labeled">
           <span>备注</span>
-          <input type="text" id="sshComment" value="yunxiao-codeup">
+          <input type="text" id="sshComment" value="">
         </div>
       </div>
       <div class="toolbar ssh-line-sep">
@@ -384,14 +384,23 @@
         <div class="labeled">
           <span id="sshUserLabel">站点用户名</span>
           <input type="text" id="sshUser" value="" placeholder="实例标识">
+          <span class="ssh-static-val" id="sshUserFixed" style="display:none;">git</span>
         </div>
         <div class="labeled" id="sshRegionWrap">
           <span>站点区域</span>
-          <input type="text" id="sshRegion" value="" placeholder="如 cn-hangzhou">
+          <select id="sshRegion">
+            <option value="cn-hangzhou">华东1（杭州）</option>
+            <option value="cn-shanghai">华东2（上海）</option>
+            <option value="cn-beijing">华北2（北京）</option>
+            <option value="cn-shenzhen" selected>华南1（深圳）</option>
+            <option value="__custom__">手工填写…</option>
+          </select>
+          <input type="text" id="sshRegionCustom" value="" placeholder="如 cn-hangzhou" style="display:none;">
+          <span class="ssh-static-val placeholder" id="sshRegionFixed" style="display:none;">—</span>
         </div>
         <div class="labeled wide">
           <span>Host</span>
-          <input type="text" id="sshHost" value="" placeholder="填好站点用户名与站点区域后自动拼出">
+          <span class="ssh-static-val placeholder" id="sshHost" title="由站点用户名与站点区域自动拼出；可选中复制">&lt;站点用户名&gt;-cn-shenzhen.devops.aliyuncs.com</span>
         </div>
       </div>
       <div class="toolbar"><span class="hint" id="sshHint"></span></div>

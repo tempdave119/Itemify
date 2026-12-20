@@ -197,6 +197,20 @@
   #tool-ssh .hint { line-height: 1.7; }
   /* 下拉框给足宽度，场景名与算法说明本来就长 */
   #tool-ssh .labeled select { min-width: 240px; }
+  /* 站点区域：下拉选项 + 末项「手工填写」才出现的输入框，按内容收窄一点 */
+  #tool-ssh #sshRegionWrap select { min-width: 170px; }
+  #tool-ssh #sshRegionWrap input[type="text"] { min-width: 140px; }
+  /* Host / 固定值以纯文本展示（可选中复制），不是输入框 */
+  #tool-ssh .ssh-static-val { display: inline-flex; align-items: center; padding: 0 10px; height: 36px; box-sizing: border-box; white-space: nowrap; user-select: text; cursor: text; }
+  /* 固定值按「值」样式显示（白底、深色、14px），别继承 .labeled > span 的灰色标签样式 */
+  #tool-ssh .labeled > .ssh-static-val { background: #fff; border-right: none; color: var(--text); font-size: 14px; }
+  #tool-ssh .labeled > .ssh-static-val.placeholder { color: var(--muted); }
+  /* 字段定宽：切换场景 / 内容变化时三列尺寸不变（不跳动） */
+  #tool-ssh #sshUserLabel { min-width: 80px; }
+  #tool-ssh #sshUser { width: 220px; }
+  #tool-ssh #sshUserFixed { width: 220px; }
+  #tool-ssh #sshRegionFixed { width: 170px; }
+  #tool-ssh #sshHost { width: 360px; overflow-x: auto; }
   #tool-ssh .labeled input[type="text"] { min-width: 220px; }
   /* 分组的第三组（密码短语 + config）上方加一道虚线，视觉上归到一起 */
   #tool-ssh .ssh-line-sep { padding-top: 12px; border-top: 1px dashed var(--border); }
@@ -296,9 +310,7 @@
   .labeled > span { display: flex; align-items: center; padding: 0 10px; background: #f7f8fa; border-right: 1px solid var(--border); color: var(--muted); font-size: 12px; white-space: nowrap; }
   .labeled input, .labeled select { border: none; border-radius: 0; background: transparent; }
   .labeled input[type="text"] { min-width: 190px; }
-  /* Host 框宽度按值长度由 JS 设定（云效实例域名长、GitHub 的 github.com 短） */
   .labeled.wide { flex: 0 0 auto; }
-  #tool-ssh .labeled.wide input { min-width: 140px; }
   .labeled input[type="number"] { width: 96px; min-width: 96px; }
   /* select 与 input 是替换元素，align-items:stretch 拉不动它们，固有高度又不同，
    * 于是同一行里外框会一高一矮；这里显式统一成 36px */
