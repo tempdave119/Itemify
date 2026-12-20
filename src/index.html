@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Itemify · 代码格式化工具</title>
+  <link rel="stylesheet" href="css/style.css">
+  </head>
+<body>
+<div class="app">
+  <!-- 左侧只放「分类」——数量固定，不会随工具增多而变长；分类下的功能清单放在右侧顶部横向展开 -->
+  <nav class="sidebar">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Itemify">
+          <defs>
+            <linearGradient id="codeifyBg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#2f6fed"/>
+              <stop offset="1" stop-color="#2560d4"/>
+            </linearGradient>
+          </defs>
+          <rect width="256" height="256" rx="56" fill="url(#codeifyBg)"/>
+          <path d="M96 84 L60 128 L96 172" fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M160 84 L196 128 L160 172" fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="112" y="110" width="32" height="8" rx="4" fill="#fff" opacity="0.95"/>
+          <rect x="112" y="126" width="32" height="8" rx="4" fill="#fff" opacity="0.7"/>
+          <rect x="112" y="142" width="32" height="8" rx="4" fill="#fff" opacity="0.45"/>
+        </svg>
+        <div class="name">Itemify</div>
+      </div>
+      <!-- 归类与功能清单都由 nav.js 渲染，便于自定义（可拖拽改归类、新建归类，配置存本地） -->
+      <div class="nav-cats" id="navCats"></div>
+      <div class="cat-tools">
+        <button class="cat-tool" id="catAdd" title="新建一个归类">＋ 新建归类</button>
+        <button class="cat-tool" id="catSetDefault" title="把当前这套布局记为默认：之后点「恢复默认」回到它">设为默认</button>
+        <button class="cat-tool" id="catReset" title="回到你设的默认；没设过就是出厂归类">恢复默认</button>
+        <button class="cat-tool" id="catFactory" title="清掉自定义默认，回到出厂归类">恢复出厂</button>
+        <button class="cat-tool" id="catCancel" title="放弃本次修改，还原到进入自定义模式时的样子">放弃修改</button>
+      </div>
+      <!-- 默认只读，点这里才进入自定义模式；进入后本按钮变为「保存设置」 -->
+      <button class="sys-btn" id="sysToggle" title="进入自定义模式后可调整归类与顺序">⚙ 自定义</button>
+    <div class="side-note">全部格式、互转与工具均在本机完成，零依赖；仅「IP 地址查询」需要联网。<br>提示：把右侧的功能拖到左侧任意归类上，即可改归类。</div>
+  </nav>
+
+  <div class="work">
+    <nav class="nav-sub" id="navSub"></nav>
+
+  <main class="content">
+    <div class="topbar">
+      <div class="fmt-title" id="fmtTitle">XML</div>
+      <div class="hint" id="fmtHint"></div>
+    </div>
+
+    <!-- 切到空归类时显示，避免残留上一个工具的面板让人以为这个归类里有东西 -->
+    <div class="empty-hint" id="emptyHint" style="display:none;">
+      <div class="empty-title">这个归类里还没有功能</div>
+      <div class="empty-desc">点左侧「⚙ 自定义」进入自定义模式后，把其它归类下的功能拖到这里即可；也可以拖左侧归类调整顺序。</div>
+    </div>
+
+  <div id="formatPanel">
+  <div class="toolbar" id="fmtToolbar">
+    <button class="primary" id="btnFormat">格式化美化</button>
+    <button id="btnMinify">压缩</button>
+    <button id="btnValidate">仅校验</button>
+    <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;">
+      缩进
+      <select id="indent">
+        <option value="2">2 空格</option>
+        <option value="4" selected>4 空格</option>
+        <option value="tab">Tab</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="toolbar" id="convertToolbar" style="display:none;">
+    <button class="tab active" id="dirXml2Json" data-dir="xml2json">XML → JSON</button>
+    <button class="tab" id="dirJson2Xml" data-dir="json2xml">JSON → XML</button>
+    <button class="primary" id="btnConvert">转换</button>
+  </div>
+
+  <div class="panes">
+    <div class="pane">
+      <div class="label"><span id="inLabel">输入（原始 XML）</span><span id="inCount"></span></div>
+      <textarea id="input" spellcheck="false" placeholder="在此粘贴 XML 内容…"></textarea>
+    </div>
+    <div class="pane">
+      <div class="label">
+        <span>输出（结果）</span>
+        <span class="out-tools">
+          <button class="mini" id="btnExpandAll">展开全部</button>
+          <button class="mini" id="btnCollapseAll">折叠全部</button>
+          <span id="outCount"></span>
+        </span>
+      </div>
+      <div id="output"></div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <button id="btnLoad">打开文件</button>
+    <button id="btnSave">保存结果</button>
+    <button id="btnCopy">复制结果</button>
+    <button id="btnClear">清空</button>
+    <input type="file" id="fileInput" accept=".xml,.json,.css,.html,.js,.sql,.java,.txt,application/xml,application/json,text/css,text/html,text/javascript" style="display:none">
+  </div>
+
+  </div><!-- /formatPanel -->
+
+  <div id="toolPanel" style="display:none;">
+
+    <!-- 密码生成 -->
+    <section class="tool-section" id="tool-pw">
+      <p class="tool-intro">生成高强度随机密码（使用浏览器 crypto 安全随机数，零依赖）。</p>
+      <div class="field">
+        <label>长度</label>
+        <input type="range" id="pwLen" min="4" max="64" value="14">
+        <span id="pwLenVal">14</span>
+      </div>
+      <div class="field">
+        <label>包含</label>
+        <div class="checks">
+          <label><input type="checkbox" id="pwUpper" checked> 大写 A-Z</label>
+          <label><input type="checkbox" id="pwLower" checked> 小写 a-z</label>
+          <label><input type="checkbox" id="pwDigit" checked> 数字 0-9</label>
+          <label><input type="checkbox" id="pwSymbol" checked> 符号</label>
+        </div>
+      </div>
+      <div class="field">
+        <label>至少</label>
+        <input type="number" id="pwMin" class="mini" min="0" max="64" value="2">
+        <span class="hint">每个已勾选类别至少包含 N 个（全局统一，0 表示不强制）；所需最小长度 = N × 已勾选类别数，超过当前长度时自动加长</span>
+      </div>
+      <div class="field">
+        <label>份数</label>
+        <input type="number" id="pwCount" class="mini" min="1" max="200" value="5">
+        <span class="hint">一次性生成多个，每行一个（1-200）</span>
+      </div>
+      <div class="field">
+        <label>选项</label>
+        <label style="min-width:auto"><input type="checkbox" id="pwNoConf"> 排除易混淆字符（i l 1 L o O 0）</label>
+      </div>
+      <div class="tool-row">
+        <button class="primary" id="pwGen">生成</button>
+        <button id="pwCopy">复制</button>
+        <button id="pwClear">清空</button>
+      </div>
+      <div class="pw-out">
+        <textarea id="pwOut" rows="12" readonly placeholder="点击「生成」得到密码"></textarea>
+      </div>
+      <div class="strength" id="pwStrength">
+        <span class="bar"></span><span class="bar"></span><span class="bar"></span><span class="bar"></span>
+      </div>
+      <div class="strength-label" id="pwStrengthLabel"></div>
+    </section>
+
+    <!-- Base64 -->
+    <section class="tool-section" id="tool-b64">
+      <div class="toolbar" id="b64DirToolbar">
+        <button class="tab active" id="b64Enc" data-dir="enc">编码</button>
+        <button class="tab" id="b64Dec" data-dir="dec">解码</button>
+        <button class="primary" id="b64Run">执行</button>
+        <button id="b64Copy">复制结果</button>
+        <button id="b64Clear">清空</button>
+        <label style="font-size:12px;display:inline-flex;align-items:center;gap:5px;">
+          <input type="checkbox" id="b64UrlSafe"> URL-safe（编码时用 -_ 替 +/ 并去掉 =）
+        </label>
+      </div>
+      <div class="panes">
+        <div class="pane">
+          <div class="label"><span id="b64InLabel">输入（待编码文本）</span></div>
+          <textarea id="b64Input" spellcheck="false" placeholder="在此粘贴要编码的文本…"></textarea>
+        </div>
+        <div class="pane">
+          <div class="label"><span>输出（结果）</span></div>
+          <div class="tool-out" id="b64Out"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Hash 摘要 -->
+    <section class="tool-section" id="tool-hash">
+      <p class="tool-intro">一次算出 MD5 / SHA-1 / SHA-256 / SHA-384 / SHA-512。SHA 系列走浏览器原生 crypto.subtle，MD5 为纯 JS 实现，全部本地、零依赖。</p>
+      <div class="toolbar">
+        <button class="primary" id="hashRun">计算全部</button>
+        <button id="hashCopy">复制全部</button>
+        <button id="hashClear">清空</button>
+      </div>
+      <div class="panes">
+        <div class="pane">
+          <div class="label"><span>输入</span></div>
+          <textarea id="hashInput" spellcheck="false" placeholder="在此粘贴要计算摘要的文本…"></textarea>
+        </div>
+        <div class="pane">
+          <div class="label"><span>摘要结果</span></div>
+          <div class="tool-out" id="hashOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RSA 加解密 -->
+    <section class="tool-section" id="tool-rsa">
+      <div class="toolbar">
+        <button class="tab active" id="rsaGenTab" data-dir="gen">生成密钥对</button>
+        <button class="tab" id="rsaEncTab" data-dir="enc">加密</button>
+        <button class="tab" id="rsaDecTab" data-dir="dec">解密</button>
+      </div>
+
+      <div class="ip-pane active" id="rsaGenPane">
+        <div class="field">
+          <label>密钥位数</label>
+          <select id="rsaBits">
+            <option value="1024">1024（快，仅测试用）</option>
+            <option value="2048" selected>2048（推荐）</option>
+            <option value="4096">4096（较慢）</option>
+          </select>
+          <button class="primary" id="rsaGenRun">生成密钥对</button>
+          <button id="rsaCopyPriv">复制私钥</button>
+          <button id="rsaCopyPub">复制公钥</button>
+        </div>
+        <div class="panes">
+          <div class="pane">
+            <div class="label"><span>私钥（PKCS#8 PEM）</span></div>
+            <textarea id="rsaPrivOut" spellcheck="false" placeholder="点「生成密钥对」后出现在这里"></textarea>
+          </div>
+          <div class="pane">
+            <div class="label"><span>公钥（SPKI PEM）</span></div>
+            <textarea id="rsaPubOut" spellcheck="false" placeholder="点「生成密钥对」后出现在这里"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="ip-pane" id="rsaEncPane">
+        <div class="field">
+          <label>公钥</label>
+          <textarea id="rsaEncKey" class="key-box" spellcheck="false" placeholder="-----BEGIN PUBLIC KEY-----"></textarea>
+        </div>
+        <div class="panes">
+          <div class="pane">
+            <div class="label"><span>明文</span></div>
+            <textarea id="rsaEncInput" spellcheck="false" placeholder="要加密的文本…"></textarea>
+          </div>
+          <div class="pane">
+            <div class="label"><span>密文（Base64）</span></div>
+            <div class="tool-out" id="rsaEncOut"></div>
+          </div>
+        </div>
+        <div class="toolbar">
+          <button class="primary" id="rsaEncRun">加密</button>
+          <button id="rsaEncCopy">复制密文</button>
+        </div>
+      </div>
+
+      <div class="ip-pane" id="rsaDecPane">
+        <div class="field">
+          <label>私钥</label>
+          <textarea id="rsaDecKey" class="key-box" spellcheck="false" placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
+        </div>
+        <div class="panes">
+          <div class="pane">
+            <div class="label"><span>密文（Base64）</span></div>
+            <textarea id="rsaDecInput" spellcheck="false" placeholder="粘贴 Base64 密文…"></textarea>
+          </div>
+          <div class="pane">
+            <div class="label"><span>明文</span></div>
+            <div class="tool-out" id="rsaDecOut"></div>
+          </div>
+        </div>
+        <div class="toolbar">
+          <button class="primary" id="rsaDecRun">解密</button>
+          <button id="rsaDecCopy">复制明文</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 签名 / 验签 -->
+    <section class="tool-section" id="tool-sign">
+      <div class="toolbar">
+        <button class="tab active" id="signSignTab" data-dir="sign">签名</button>
+        <button class="tab" id="signVerifyTab" data-dir="verify">验签</button>
+      </div>
+      <div class="field">
+        <label>算法</label>
+        <select id="signAlgo">
+          <option value="HMAC-SHA256">HMAC-SHA256（共享密钥）</option>
+          <option value="HMAC-SHA512">HMAC-SHA512（共享密钥）</option>
+          <option value="RSASSA-PKCS1-v1_5">RSA 签名（RSASSA-PKCS1-v1_5 + SHA-256）</option>
+          <option value="RSA-PSS">RSA-PSS（SHA-256）</option>
+          <option value="ECDSA:P-256">ECDSA P-256 + SHA-256</option>
+          <option value="ECDSA:P-384">ECDSA P-384 + SHA-384</option>
+          <option value="ECDSA:P-521">ECDSA P-521 + SHA-512</option>
+        </select>
+      </div>
+
+      <div class="ip-pane active" id="signSignPane">
+        <div class="field">
+          <label id="signKeyLabel">私钥 PEM</label>
+          <textarea id="signKey" class="key-box" spellcheck="false"></textarea>
+        </div>
+        <div class="panes">
+          <div class="pane">
+            <div class="label"><span>待签内容</span></div>
+            <textarea id="signInput" spellcheck="false" placeholder="要签名的文本…"></textarea>
+          </div>
+          <div class="pane">
+            <div class="label"><span>签名（Base64）</span></div>
+            <div class="tool-out" id="signOut"></div>
+          </div>
+        </div>
+        <div class="toolbar">
+          <button class="primary" id="signRun">签名</button>
+          <button id="signCopy">复制签名</button>
+        </div>
+      </div>
+
+      <div class="ip-pane" id="signVerifyPane">
+        <div class="field">
+          <label id="verifyKeyLabel">公钥 PEM</label>
+          <textarea id="verifyKey" class="key-box" spellcheck="false"></textarea>
+        </div>
+        <div class="panes">
+          <div class="pane">
+            <div class="label"><span>原文</span></div>
+            <textarea id="verifyInput" spellcheck="false" placeholder="被签名的原文…"></textarea>
+          </div>
+          <div class="pane">
+            <div class="label"><span>签名（Base64）</span></div>
+            <textarea id="verifySig" spellcheck="false" placeholder="粘贴 Base64 签名…"></textarea>
+          </div>
+        </div>
+        <div class="toolbar">
+          <button class="primary" id="signVerifyRun">验签</button>
+        </div>
+        <div class="tool-out" id="verifyOut"></div>
+      </div>
+    </section>
+
+    <!-- IP 工具：生成 / 解析 -->
+    <!-- SSH 密钥：按场景生成密钥与配置（纯前端不能落盘，输出可直接执行的脚本） -->
+    <section class="tool-section" id="tool-ssh">
+      <div class="toolbar form-row">
+        <div class="labeled">
+          <span>场景</span>
+          <select id="sshScene"></select>
+        </div>
+        <div class="labeled">
+          <span>算法</span>
+          <select id="sshType">
+            <option value="ed25519">ed25519（推荐）</option>
+            <option value="rsa">rsa</option>
+          </select>
+        </div>
+        <div class="labeled" id="sshBitsWrap" style="display:none;">
+          <span>位数</span>
+          <select id="sshBits">
+            <option value="2048">2048</option>
+            <option value="3072">3072</option>
+            <option value="4096" selected>4096</option>
+          </select>
+        </div>
+        <button class="mini" id="sshReset" title="把备注 / Host / 用户名 / 文件名恢复成本场景的默认值">↺ 恢复场景默认</button>
+      </div>
+      <div class="toolbar form-row">
+        <div class="labeled">
+          <span>保存目录</span>
+          <input type="text" id="sshDir" value="~/.ssh">
+        </div>
+        <div class="labeled">
+          <span>文件名</span>
+          <input type="text" id="sshFile" value="id_ed25519_yunxiao_k7m2">
+        </div>
+        <div class="labeled">
+          <span>备注</span>
+          <input type="text" id="sshComment" value="yunxiao-codeup">
+        </div>
+      </div>
+      <div class="toolbar ssh-line-sep">
+        <label class="chk"><input type="checkbox" id="sshUsePass"> 设置密码短语</label>
+        <input type="text" id="sshPass" class="grow" placeholder="勾选后自动生成 11 位随机密码，也可自行填写" disabled>
+        <button id="sshRegen" disabled>重新生成</button>
+      </div>
+      <div class="toolbar">
+        <label class="chk"><input type="checkbox" id="sshWriteConfig" checked> 写入 ~/.ssh/config</label>
+      </div>
+      <div class="toolbar form-row" id="sshCfgRow">
+        <div class="labeled wide">
+          <span>Host</span>
+          <input type="text" id="sshHost" value="mchnsz01-cn-shenzhen.devops.aliyuncs.com">
+        </div>
+        <div class="labeled">
+          <span>用户名</span>
+          <input type="text" id="sshUser" value="mchnsz01">
+        </div>
+      </div>
+      <div class="toolbar"><span class="hint" id="sshHint"></span></div>
+      <div class="toolbar ssh-line-sep">
+        <span>浏览器内生成</span>
+        <select id="sshGenType">
+          <option value="ed25519">ed25519</option>
+          <option value="ecdsa-p256">ecdsa P-256</option>
+          <option value="rsa-2048">rsa 2048</option>
+          <option value="rsa-4096">rsa 4096</option>
+        </select>
+        <button id="sshGen">生成密钥对</button>
+        <span class="hint" id="sshGenHint"></span>
+      </div>
+      <div class="tool-out" id="sshGenOut"></div>
+      <div class="toolbar">
+        <button class="primary" id="sshDlScript" title="下载的脚本没有可执行位，且 macOS 会给浏览器下载件打隔离标记：用 bash 跑，或直接粘终端">下载脚本</button>
+        <button id="sshCopyRun" title="复制 bash ~/Downloads/&lt;脚本名&gt;，粘到终端即可执行">复制执行命令</button>
+        <button id="sshCopyAll">复制完整脚本</button>
+        <button id="sshCopyPub">复制配置片段</button>
+      </div>
+      <div class="tool-out" id="sshOut"></div>
+    </section>
+
+    <!-- 时间日期：第一层三个页签（时间戳 / 时区 / 计算器） -->
+    <section class="tool-section" id="tool-ts">
+      <div class="toolbar tab-bar">
+        <button class="tab active" id="tsTabStamp" data-dir="stamp">时间戳</button>
+        <button class="tab" id="tsTabZone" data-dir="zone">时区</button>
+        <button class="tab" id="tsTabCalc" data-dir="calc">计算器</button>
+      </div>
+
+      <!-- 页签一：时间戳 -->
+      <div class="sub-pane active" id="tsPaneStamp">
+        <div class="toolbar">
+          <label>时区</label>
+          <select id="tsZone" class="grow"></select>
+        </div>
+        <div class="toolbar">
+          <label>输入</label>
+          <input type="text" id="tsInput" class="grow" placeholder="1792022200505 或 2026-10-15 07:56:40">
+          <select id="tsKind">
+            <option value="auto">自动识别类型</option>
+            <option value="sec">Unix 时间戳（秒）</option>
+            <option value="ms">Unix 时间戳（毫秒）</option>
+            <option value="date">标准时间</option>
+          </select>
+          <button id="tsNow" title="把当前时间的毫秒时间戳填进输入框">当前时间</button>
+          <button id="tsClear">清空</button>
+        </div>
+        <div class="toolbar"><span class="hint" id="tsKindHint">当前识别：等待输入</span></div>
+
+        <div class="ts-row">
+          <span class="ts-key">秒</span>
+          <span class="ts-val mono" id="tsSec">—</span>
+          <button class="ts-copy" data-copy="tsSec">复制</button>
+          <span class="ts-key">毫秒</span>
+          <span class="ts-val mono" id="tsMs">—</span>
+          <button class="ts-copy" data-copy="tsMs">复制</button>
+          <span class="ts-key">纳秒</span>
+          <span class="ts-val mono" id="tsNs">—</span>
+          <button class="ts-copy" data-copy="tsNs">复制</button>
+        </div>
+
+        <div class="ts-table" id="tsTable"></div>
+      </div>
+
+      <!-- 页签二：时区 -->
+      <div class="sub-pane" id="tsPaneZone">
+        <div class="toolbar">
+          <label>基准时间</label>
+          <input type="text" id="tzBase" class="grow" placeholder="留空按当前时间；也可填时间戳或日期时间">
+          <button id="tzNow">用当前时间</button>
+        </div>
+        <div class="ts-table" id="tzTable"></div>
+      </div>
+
+      <!-- 页签三：计算器 -->
+      <div class="sub-pane" id="tsPaneCalc">
+        <div class="toolbar">
+          <label>起始时间</label>
+          <input type="text" id="calcBase" class="grow" placeholder="留空按当前时间；也可填时间戳或日期时间">
+          <button id="calcNow">用当前时间</button>
+        </div>
+        <div class="toolbar">
+          <label>加减</label>
+          <input type="number" id="calcY" class="num" value="0"> 年
+          <input type="number" id="calcM" class="num" value="0"> 月
+          <input type="number" id="calcD" class="num" value="0"> 日
+          <input type="number" id="calcH" class="num" value="0"> 时
+          <input type="number" id="calcMin" class="num" value="0"> 分
+          <input type="number" id="calcS" class="num" value="0"> 秒
+        </div>
+        <div class="ts-table ts-two" id="calcTable"></div>
+        <div class="toolbar" style="margin-top:12px">
+          <label>相差</label>
+          <input type="text" id="calcEnd" class="grow" placeholder="与起始时间比较的另一个时间（可留空）">
+        </div>
+        <div class="ts-table ts-two" id="calcDiffTable"></div>
+      </div>
+    </section>
+
+    <!-- IP 网络计算器：第一层只有 IPv4 / IPv6，默认 IPv4 -->
+    <section class="tool-section" id="tool-ipcalc">
+      <div class="toolbar tab-bar">
+        <button class="tab active" id="ipV4Tab" data-dir="v4">IPv4</button>
+        <button class="tab" id="ipV6Tab" data-dir="v6">IPv6</button>
+      </div>
+
+      <div class="ip-pane active" id="ipV4Pane">
+        <div class="toolbar form-row">
+          <div class="labeled">
+            <span>IP地址</span>
+            <input type="text" id="ipV4Input" value="192.168.0.1" placeholder="192.168.0.1">
+          </div>
+          <div class="labeled">
+            <select id="ipV4Mode">
+              <option value="mask">掩码</option>
+              <option value="wildcard">反掩码</option>
+            </select>
+            <input type="text" id="ipV4Mask" value="24" placeholder="24">
+          </div>
+        </div>
+        <div class="toolbar">
+          <button class="primary" id="ipV4Run">计算</button>
+          <button id="ipV4Clear">清空</button>
+          <span class="hint">掩码支持位数 24、点分 255.255.255.0、十进制整数；反掩码如 0.0.63.255</span>
+        </div>
+        <div class="tool-out" id="ipV4Out"></div>
+      </div>
+
+      <div class="ip-pane" id="ipV6Pane">
+        <div class="toolbar form-row">
+          <div class="labeled">
+            <span>IP地址</span>
+            <input type="text" id="ipV6Input" value="2404:68::" placeholder="2404:68::">
+          </div>
+          <div class="labeled">
+            <span>前缀</span>
+            <input type="number" id="ipV6Prefix" min="0" max="128" value="64">
+          </div>
+        </div>
+        <div class="toolbar form-row">
+          <label class="chk"><input type="checkbox" id="ipV6Split"> 划分子网</label>
+          <div class="labeled">
+            <span>子前缀</span>
+            <input type="number" id="ipV6Child" min="1" max="128" value="68">
+          </div>
+          <div class="labeled">
+            <span>列出数量</span>
+            <input type="number" id="ipV6Limit" min="1" max="200" value="8">
+          </div>
+        </div>
+        <div class="toolbar">
+          <button class="primary" id="ipV6Run">计算</button>
+          <button id="ipV6Clear">清空</button>
+        </div>
+        <div class="tool-out" id="ipV6Out"></div>
+      </div>
+    </section>
+
+    <!-- URL 编解码 -->
+    <section class="tool-section" id="tool-urlenc">
+      <div class="toolbar">
+        <button class="tab active" id="ueEnc" data-dir="enc">编码</button>
+        <button class="tab" id="ueDec" data-dir="dec">解码</button>
+        <button class="primary" id="ueRun">执行</button>
+        <button id="ueCopy">复制结果</button>
+        <button id="ueClear">清空</button>
+      </div>
+      <div class="field" id="ueModeField">
+        <label>编码模式</label>
+        <div class="checks">
+          <label><input type="radio" name="ue-mode" class="ue-mode" value="standard" checked> 标准（字母数字与 -_.~ 不编码）</label>
+          <label><input type="radio" name="ue-mode" class="ue-mode" value="all"> 全字符（每个字符都转 %XX）</label>
+        </div>
+      </div>
+      <div class="panes">
+        <div class="pane">
+          <div class="label"><span id="ueInLabel">输入（待编码文本）</span></div>
+          <textarea id="ueInput" spellcheck="false" placeholder="在此粘贴要编码的文本…"></textarea>
+        </div>
+        <div class="pane">
+          <div class="label"><span>输出（结果）</span></div>
+          <div class="tool-out" id="ueOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- UUID / ULID -->
+    <section class="tool-section" id="tool-uuid">
+      <div class="toolbar">
+        <label>类型</label>
+        <select id="uuidKind">
+          <option value="v4">UUID v4（随机）</option>
+          <option value="v1">UUID v1（时间戳 + 节点）</option>
+          <option value="nil">UUID NIL（全 0）</option>
+          <option value="ulid">ULID（可排序）</option>
+        </select>
+        <label>数量</label>
+        <input type="number" id="uuidCount" min="1" max="500" value="10">
+        <label class="chk"><input type="checkbox" id="uuidUpper"> 大写</label>
+        <label class="chk"><input type="checkbox" id="uuidHyphen" checked> 连接符（-）</label>
+        <label class="chk"><input type="checkbox" id="uuidBytes"> Uint8 Array</label>
+        <button id="uuidRefresh" title="按当前参数重新生成">🔄 刷新</button>
+        <span class="spacer"></span>
+        <label>输出格式</label>
+        <select id="uuidFormat">
+          <option value="text">Text</option>
+          <option value="json">JSON</option>
+          <option value="xml">XML</option>
+          <option value="yaml">YAML</option>
+          <option value="toml">TOML</option>
+        </select>
+      </div>
+      <div class="toolbar">
+        <button class="primary" id="uuidGen">生成</button>
+        <button id="uuidCopy">复制全部</button>
+        <button id="uuidClear">清空</button>
+      </div>
+      <div class="tool-out" id="uuidOut"></div>
+      <div class="field">
+        <label>解析</label>
+        <input type="text" id="uuidParseInput" placeholder="粘贴 UUID / ULID 查看版本、变体、时间">
+        <button id="uuidParseBtn">解析</button>
+      </div>
+      <div class="tool-out" id="uuidParseOut"></div>
+    </section>
+
+    <!-- 随机字符串 -->
+    <section class="tool-section" id="tool-rnd">
+      <div class="field">
+        <label>长度</label>
+        <input type="number" id="rndLen" min="1" max="1024" value="16">
+        <label>份数</label>
+        <input type="number" id="rndCount" min="1" max="200" value="5">
+      </div>
+      <div class="field">
+        <label>字符池</label>
+        <div class="checks">
+          <label><input type="checkbox" id="rndDigit" checked> 数字 0-9</label>
+          <label><input type="checkbox" id="rndLower" checked> 小写 a-z</label>
+          <label><input type="checkbox" id="rndUpper" checked> 大写 A-Z</label>
+          <label><input type="checkbox" id="rndSymbol"> 符号</label>
+          <label><input type="checkbox" id="rndHex"> 十六进制 0-9a-f</label>
+        </div>
+      </div>
+      <div class="field">
+        <label>附加字符</label>
+        <input type="text" id="rndCustom" placeholder="额外加入的字符，留空则只用上面勾选的">
+      </div>
+      <div class="toolbar">
+        <button class="primary" id="rndGen">生成</button>
+        <button id="rndCopy">复制全部</button>
+        <button id="rndClear">清空</button>
+      </div>
+      <div class="tool-out" id="rndOut"></div>
+    </section>
+
+    <!-- 二维码 -->
+    <section class="tool-section" id="tool-qr">
+      <div class="toolbar">
+        <button class="tab active" id="qrGenTab" data-dir="gen">生成</button>
+        <button class="tab" id="qrParseTab" data-dir="parse">解析</button>
+      </div>
+
+      <div class="ip-pane active" id="qrGenPane">
+        <div class="field">
+          <label>内容</label>
+          <input type="text" id="qrInput" value="https://example.com" placeholder="网址、文本、WiFi 配置等任意内容">
+        </div>
+        <div class="field">
+          <label>尺寸</label>
+          <input type="number" id="qrSize" min="64" max="1024" value="256">
+          <label>边距</label>
+          <input type="number" id="qrMargin" min="0" max="10" value="2">
+          <label>容错</label>
+          <select id="qrLevel">
+            <option value="L">L（约 7%）</option>
+            <option value="M">M（约 15%）</option>
+            <option value="Q">Q（约 25%）</option>
+            <option value="H" selected>H（约 30%）</option>
+          </select>
+        </div>
+        <div class="toolbar">
+          <button class="primary" id="qrGenRun">生成二维码</button>
+          <button id="qrDownload">下载 PNG</button>
+          <button id="qrClear">清空</button>
+        </div>
+        <div class="qr-preview" id="qrPreviewBox" style="display:none;">
+          <canvas id="qrCanvas"></canvas>
+        </div>
+      </div>
+
+      <div class="ip-pane" id="qrParsePane">
+        <div class="field">
+          <label>图片</label>
+          <input type="file" id="qrParseFile" accept="image/*">
+          <span class="hint">选一张含二维码的图片，本地解码，不上传</span>
+        </div>
+        <div class="tool-out" id="qrParseOut"></div>
+      </div>
+    </section>
+
+    <!-- Bcrypt -->
+    <section class="tool-section" id="tool-bcrypt">
+      <div class="toolbar">
+        <button class="tab active" id="bcryptHashTab" data-dir="hash">加密</button>
+        <button class="tab" id="bcryptVerifyTab" data-dir="verify">校验</button>
+      </div>
+
+      <div class="ip-pane active" id="bcryptHashPane">
+        <div class="field">
+          <label>密码</label>
+          <input type="text" id="bcryptInput" placeholder="要加密的明文密码">
+          <label>轮数</label>
+          <input type="number" id="bcryptRounds" min="4" max="15" value="10">
+        </div>
+        <div class="toolbar">
+          <button class="primary" id="bcryptRun">加密</button>
+          <button id="bcryptCopy">复制哈希</button>
+          <button id="bcryptClear">清空</button>
+          <span class="hint">轮数每 +1 计算量翻倍，常用 10-12</span>
+        </div>
+        <div class="tool-out" id="bcryptOut"></div>
+      </div>
+
+      <div class="ip-pane" id="bcryptVerifyPane">
+        <div class="field">
+          <label>密码</label>
+          <input type="text" id="bcryptVerifyPw" placeholder="待校验的明文">
+        </div>
+        <div class="field">
+          <label>哈希</label>
+          <input type="text" id="bcryptVerifyHash" placeholder="$2b$10$…">
+          <button class="primary" id="bcryptVerifyRun">校验</button>
+        </div>
+        <div class="tool-out" id="bcryptVerifyOut"></div>
+      </div>
+    </section>
+
+    <!-- IP 地址查询（在线） -->
+    <section class="tool-section" id="tool-ipq">
+      <p class="tool-intro">查询 IP 的地理位置与归属信息，数据来自 get.geojs.io——<b>需要联网</b>，无需密钥。</p>
+      <div class="toolbar">
+        <input type="text" id="ipqInput" placeholder="留空或填 localhost 查本机出口 IP，也可填要查的 IPv4 / IPv6">
+        <button class="primary" id="ipqRun">查询</button>
+        <button id="ipqMine">查我的 IP</button>
+        <button id="ipqCopy">复制 JSON</button>
+        <button id="ipqClear">清空</button>
+      </div>
+      <div class="tool-out" id="ipqOut"></div>
+    </section>
+
+    <!-- docker run → docker-compose -->
+    <section class="tool-section" id="tool-dk">
+      <p class="tool-intro">把 <code>docker run</code> 命令转成 <code>docker-compose.yml</code>，本地计算（转换引擎 vendor/composerize.iife.js，无需联网）。</p>
+      <div class="toolbar">
+        <button class="primary" id="dkRun">转换</button>
+        <button id="dkCopy">复制结果</button>
+        <button id="dkSample">填入示例</button>
+        <button id="dkClear">清空</button>
+      </div>
+      <div class="panes">
+        <div class="pane">
+          <div class="label"><span>docker run 命令</span></div>
+          <textarea id="dkInput" spellcheck="false" placeholder="docker run -p 80:80 nginx"></textarea>
+        </div>
+        <div class="pane">
+          <div class="label"><span>docker-compose.yml</span></div>
+          <div class="tool-out" id="dkOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 图片水印 -->
+    <section class="tool-section" id="tool-wm">
+      <p class="tool-intro">为图片批量加水印，支持多水印叠加；全程在本地 Canvas 完成，无任何网络请求。</p>
+      <div class="field">
+        <label>选择图片</label>
+        <input type="file" id="wmFile" accept="image/png,image/jpeg,image/webp" multiple>
+        <span class="hint">支持 png / jpg / webp，可多选</span>
+      </div>
+
+      <div class="wm-block">
+        <div class="wm-block-title">水印配置（每个水印独立控制）</div>
+        <div id="wmList"></div>
+        <button id="wmAdd">+ 添加水印</button>
+      </div>
+
+      <div class="field">
+        <label>导出格式</label>
+        <div class="checks">
+          <label><input type="radio" value="image/png" name="wm-type" class="wm-type" checked> PNG</label>
+          <label><input type="radio" value="image/jpeg" name="wm-type" class="wm-type"> JPEG</label>
+          <label><input type="radio" value="image/webp" name="wm-type" class="wm-type"> WebP</label>
+        </div>
+      </div>
+      <div class="field" id="wmQualityField" style="display:none;">
+        <label>图像质量</label>
+        <input type="range" id="wmQuality" min="1" max="100" step="1" value="92">
+        <span id="wmQualityVal">92</span>
+      </div>
+
+      <div class="toolbar">
+        <button class="primary" id="wmDownloadAll">下载全部</button>
+        <button id="wmClearAll">移除全部图片</button>
+        <span class="hint">点击预览图可单独下载</span>
+      </div>
+
+      <div class="wm-gallery" id="wmGallery"></div>
+    </section>
+
+    <!-- 敏感信息脱敏 -->
+    <section class="tool-section" id="tool-mask">
+      <p class="tool-intro">按分类识别并脱敏文本中的敏感信息：个人信息、网络与基础设施、网络设备配置导出（交换机 / 路由器 / 防火墙 / AC）、凭证密钥、财务信息。纯本地正则 + 校验和 + 上下文规则，零依赖、零联网；结果仅供分享前降低泄露风险，仍需人工复核。</p>
+      <div class="toolbar">
+        <span class="hint">场景预设</span>
+        <button id="maskPresetPersonal">个人信息</button>
+        <button id="maskPresetOps">运维排障配置</button>
+        <button id="maskPresetAll">全部</button>
+        <span class="spacer"></span>
+        <label class="chk">脱敏方式
+          <select id="maskMode">
+            <option value="mask">掩码（保留首尾）</option>
+            <option value="placeholder">占位符（[类型]）</option>
+            <option value="full">全遮蔽（******）</option>
+            <option value="hash">哈希（SHA-256 前 12 位）</option>
+          </select>
+        </label>
+      </div>
+      <div class="mask-cats" id="maskCats"></div>
+      <div class="toolbar">
+        <button class="primary" id="maskRun">脱敏</button>
+        <button id="maskCopy">复制结果</button>
+        <button id="maskSave">保存结果</button>
+        <button id="maskSample">填入示例</button>
+        <button id="maskLoad">载入文件</button>
+        <button id="maskClear">清空</button>
+        <input type="file" id="maskFile" style="display:none" accept=".txt,.conf,.cfg,.log,.json,.env,.yaml,.yml,.xml,.ini,.properties,.csv,text/plain">
+      </div>
+      <div class="panes">
+        <div class="pane">
+          <div class="label"><span>原始文本</span><span id="maskInCount"></span></div>
+          <textarea id="maskInput" spellcheck="false" placeholder="粘贴配置 / 日志 / 文本，或点「载入文件」；脱敏全程在本机完成…"></textarea>
+        </div>
+        <div class="pane">
+          <div class="label"><span>脱敏结果</span><span id="maskOutCount"></span></div>
+          <div class="tool-out mask-out" id="maskOut"></div>
+        </div>
+      </div>
+      <div class="mask-stats" id="maskStats"></div>
+    </section>
+
+  </div><!-- /toolPanel -->
+
+  <div class="status-bar">
+    <span class="status idle" id="status">等待输入…</span>
+  </div>
+  </main>
+  </div><!-- /work -->
+</div>
+
+<footer>Itemify · 本地单文件工具 · 用 WorkBuddy 生成</footer>
+
+<!-- 步骤③：Java 基础缩进（JS / SQL 在线格式化已于 2026-12-20 移除，页面不再有任何 CDN 引擎） -->
+<script src="vendor/composerize.iife.js"></script>
+<script src="vendor/qrcode.iife.js"></script>
+<script src="vendor/bcrypt.iife.js"></script>
+<script src="js/core.js"></script>
+<script src="js/nav.js"></script>
+<script src="js/xml.js"></script>
+<script src="js/json.js"></script>
+<script src="js/css.js"></script>
+<script src="js/html.js"></script>
+<script src="js/js-sql-java.js"></script>
+<script src="js/convert.js"></script>
+<script src="js/dispatch.js"></script>
+<script src="js/tool-password.js"></script>
+<script src="js/tool-base64.js"></script>
+<script src="js/tool-md5.js"></script>
+<script src="js/tool-ipcalc.js"></script>
+<script src="js/tool-datetime.js"></script>
+<script src="js/tool-sshkey.js"></script>
+<script src="js/tool-watermark.js"></script>
+<script src="js/tool-network.js"></script>
+<script src="js/tool-encoding.js"></script>
+<script src="js/tool-generate.js"></script>
+<script src="js/tool-rsa.js"></script>
+<script src="js/tool-hash.js"></script>
+<script src="js/tool-sign.js"></script>
+<script src="js/tool-qrcode.js"></script>
+<script src="js/tool-bcrypt.js"></script>
+<script src="js/tool-mask.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
