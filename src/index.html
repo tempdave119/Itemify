@@ -381,13 +381,17 @@
         <label class="chk"><input type="checkbox" id="sshWriteConfig" checked> 写入 ~/.ssh/config</label>
       </div>
       <div class="toolbar form-row" id="sshCfgRow">
+        <div class="labeled">
+          <span id="sshUserLabel">站点用户名</span>
+          <input type="text" id="sshUser" value="" placeholder="实例标识">
+        </div>
+        <div class="labeled" id="sshRegionWrap">
+          <span>站点区域</span>
+          <input type="text" id="sshRegion" value="" placeholder="如 cn-hangzhou">
+        </div>
         <div class="labeled wide">
           <span>Host</span>
-          <input type="text" id="sshHost" value="mchnsz01-cn-shenzhen.devops.aliyuncs.com">
-        </div>
-        <div class="labeled">
-          <span>用户名</span>
-          <input type="text" id="sshUser" value="mchnsz01">
+          <input type="text" id="sshHost" value="" placeholder="填好站点用户名与站点区域后自动拼出">
         </div>
       </div>
       <div class="toolbar"><span class="hint" id="sshHint"></span></div>

@@ -11,9 +11,12 @@ const SSH_SCENES = [
     id: "yunxiao",
     name: "云效 Codeup（阿里云）",
     comment: "yunxiao-codeup",
-    host: "mchnsz01-cn-shenzhen.devops.aliyuncs.com",
-    user: "mchnsz01",
-    hint: "专属版：Host 填实例域名（形如「实例标识-cn-地域.devops.aliyuncs.com」），用户名填实例标识（如 mchnsz01）——用 git@ 会一直 Permission denied；公共云：Host 填 codeup.aliyun.com，用户名填 git",
+    /* 专属版 Host 由「站点用户名-站点区域」拼出；两段都不预设，避免把具体站点的信息写进代码。公共云可直接手改 Host 覆盖 */
+    hostTpl: "{user}-{region}.devops.aliyuncs.com",
+    region: "",
+    user: "",
+    userLabel: "站点用户名",
+    hint: "",
     platform: "云效：头像 → 个人设置 → SSH 公钥",
     fp: "云效控制台显示的是 MD5 指纹"
   },
@@ -55,7 +58,7 @@ function shPath(p) {
 /* 用户手动改过的字段：切场景时不再被该场景的默认值覆盖。
  * 文件名额外还有一层语义：换算法时视为重新取默认名（见 sshSyncType）。
  * 想整体退回场景默认，点「↺ 恢复场景默认」。 */
-const sshTouched = { file: false, comment: false, host: false, user: false };
+const sshTouched = { file: false, comment: false, host: false, user: false, region: false };
 /* 短码字符池：去掉容易看错的 i l o 0 1，4 位约百万种组合 */
 const SSH_ID_POOL = "abcdefghjkmnpqrstuvwxyz23456789";
 function sshShortId() {
@@ -85,7 +88,7 @@ function sshOpts() {
     pass: $("sshPass").value,
     writeConfig: $("sshWriteConfig").checked,
     host: $("sshHost").value.trim(),
-    user: $("sshUser").value.trim() || "git"
+    user: $("sshUser").value.trim()
   };
 }
 function sshCmd(o) {
@@ -112,7 +115,7 @@ function sshConfig(o) {
   L.push("  User " + o.user);
   L.push("  # ↑ 登录用户名。" + (o.user === "git"
     ? "GitHub 固定用 git"
-    : "云效专属版必须填实例标识（如 mchnsz01），填 git 会一直 Permission denied"));
+    : "云效专属版必须填实例标识，填 git 会一直 Permission denied"));
   L.push("  IdentityFile " + o.keyPath);
   L.push("  # ↑ 用哪把私钥 —— 与脚本里生成的那把是同一个路径");
   L.push("  IdentitiesOnly yes");
@@ -433,14 +436,17 @@ function sshRender() {
   }
   h += sshBlock(no() + " 完整脚本（含权限、自检、指纹、config）", script);
   if (o.writeConfig && o.host) h += sshBlock(no() + " ~/.ssh/config 片段", sshConfig(o));
+  const verifyHtml = o.user && o.host
+    ? "3. 核对指纹（" + escapeHtmlLight(s.fp) + "），再验证连通性：<br>" +
+      "&nbsp;&nbsp;&nbsp;<code class='mono'>ssh -T " + escapeHtmlLight(o.user) + "@" + escapeHtmlLight(o.host) + "</code>"
+    : "3. 核对指纹（" + escapeHtmlLight(s.fp) + "）；填好站点用户名与站点区域后，这里会给出 <code class='mono'>ssh -T</code> 验证命令";
   h += "<div class='ssh-block'><div class='ssh-block-title'>" + no() + " 下一步</div>" +
     "<div class='hint'>1. 点上方按钮行的「下载脚本」存成 " + escapeHtmlLight(sshScriptName()) +
     "，再点「复制执行命令」把命令粘进终端 —— 浏览器下载的文件没有可执行位，" +
     "直接 <code class='mono'>./" + escapeHtmlLight(sshScriptName()) + "</code> 会报 Permission denied，" +
     "所以用 <code class='mono'>bash ~/Downloads/" + escapeHtmlLight(sshScriptName()) + "</code> 跑（或先 <code class='mono'>chmod +x</code>）<br>" +
     "2. " + escapeHtmlLight(s.platform) + "，把脚本打印出来的公钥整行粘进去<br>" +
-    "3. 核对指纹（" + escapeHtmlLight(s.fp) + "），再验证连通性：<br>" +
-    "&nbsp;&nbsp;&nbsp;<code class='mono'>ssh -T " + escapeHtmlLight(o.user) + "@" + escapeHtmlLight(o.host) + "</code></div></div>";
+    verifyHtml + "</div></div>";
   $("sshOut").innerHTML = h;
   $("sshHint").textContent = s.hint;
   // 「下载脚本 / 复制执行命令」放在顶部按钮行，文案随场景变化
@@ -467,18 +473,28 @@ function sshFitHost() {
   const len = (el.value || "").length;
   el.style.width = Math.min(48, Math.max(14, len + 3)) + "ch";
 }
+/* 云效专属版的 Host = 站点用户名-站点区域.devops.aliyuncs.com（两段都是变量，任一为空就不拼）；其他场景用固定 host */
+function sshSceneHost(s) {
+  if (!s.hostTpl) return s.host;
+  const user = $("sshUser").value.trim();
+  const region = $("sshRegion").value.trim();
+  return user && region ? s.hostTpl.replace("{user}", user).replace("{region}", region) : "";
+}
 function sshFillScene() {
   const s = sshScene();
   if (!sshTouched.comment) $("sshComment").value = s.comment;
-  if (!sshTouched.host) $("sshHost").value = s.host;
   if (!sshTouched.user) $("sshUser").value = s.user;
+  $("sshRegionWrap").style.display = s.hostTpl ? "" : "none";
+  $("sshUserLabel").textContent = s.userLabel || "用户名";
+  if (s.hostTpl && !sshTouched.region) $("sshRegion").value = s.region;
+  if (!sshTouched.host) $("sshHost").value = sshSceneHost(s);
   if (!sshTouched.file) $("sshFile").value = sshDefaultFile();
   sshFitHost();
   sshRender();
 }
 /* 把四个字段整体退回当前场景的默认值（用过「恢复场景默认」才需要这个出口） */
 function sshResetScene() {
-  sshTouched.file = sshTouched.comment = sshTouched.host = sshTouched.user = false;
+  sshTouched.file = sshTouched.comment = sshTouched.host = sshTouched.user = sshTouched.region = false;
   sshFillScene();
   setStatus("ok", "✓ 已恢复「" + sshScene().name + "」的默认值");
 }
@@ -510,15 +526,25 @@ function sshBind() {
   $("sshType").onchange = sshSyncType;
   $("sshUsePass").onchange = sshSyncPass;
   $("sshRegen").onclick = function () { $("sshPass").value = sshGenPass(); sshRender(); };
-  ["sshDir", "sshFile", "sshComment", "sshHost", "sshUser", "sshPass"].forEach(function (id) {
-    $(id).addEventListener("input", sshRender);
-  });
-  $("sshHost").addEventListener("input", sshFitHost);
   /* 手改过就记账：切场景不再覆盖这几项（文件名另有换算法重置的规则） */
-  [["sshFile", "file"], ["sshComment", "comment"], ["sshHost", "host"], ["sshUser", "user"]]
+  [["sshFile", "file"], ["sshComment", "comment"], ["sshHost", "host"], ["sshUser", "user"], ["sshRegion", "region"]]
     .forEach(function (pair) {
       $(pair[0]).addEventListener("input", function () { sshTouched[pair[1]] = true; });
     });
+  /* 站点用户名 / 站点区域变动时，若 Host 没被手改过就跟着重拼（须排在 sshRender 之前） */
+  ["sshUser", "sshRegion"].forEach(function (id) {
+    $(id).addEventListener("input", function () {
+      const s = sshScene();
+      if (s.hostTpl && !sshTouched.host) {
+        $("sshHost").value = sshSceneHost(s);
+        sshFitHost();
+      }
+    });
+  });
+  ["sshDir", "sshFile", "sshComment", "sshHost", "sshUser", "sshRegion", "sshPass"].forEach(function (id) {
+    $(id).addEventListener("input", sshRender);
+  });
+  $("sshHost").addEventListener("input", sshFitHost);
   $("sshBits").addEventListener("change", sshRender);
   $("sshWriteConfig").addEventListener("change", function () {
     $("sshCfgRow").style.display = $("sshWriteConfig").checked ? "" : "none";
@@ -526,7 +552,11 @@ function sshBind() {
   });
   $("sshReset").onclick = sshResetScene;
   $("sshCopyAll").onclick = function () { copyText(sshScript(sshOpts()), "✓ 已复制完整脚本"); };
-  $("sshCopyPub").onclick = function () { copyText(sshConfig(sshOpts()), "✓ 已复制 config 片段"); };
+  $("sshCopyPub").onclick = function () {
+    const o = sshOpts();
+    if (!o.host) { setStatus("err", "请先填写站点用户名与站点区域（或手动填写 Host）"); return; }
+    copyText(sshConfig(o), "✓ 已复制 config 片段");
+  };
   $("sshGen").onclick = sshDoGen;
   sshSyncGen();
   sshFillScene();

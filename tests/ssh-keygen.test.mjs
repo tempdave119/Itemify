@@ -119,3 +119,46 @@ test("勾选密码短语时锁掉浏览器生成，且说明改走脚本路线",
   assert.ok(got.hint.indexOf("bcrypt_pbkdf") >= 0, "没有说明为什么做不到：" + got.hint);
   await evalAsync("(function () { $('sshUsePass').checked = false; sshSyncPass(); return 'ok'; })()");
 });
+
+test("云效 Host 由站点用户名与站点区域拼出：不预设、跟随改动、可手改覆盖、可恢复默认", async function () {
+  await ensureBrowser();
+  const got = JSON.parse(await evalAsync(`(function () {
+    $("sshScene").value = "yunxiao"; sshResetScene();
+    var def = { user: $("sshUser").value, region: $("sshRegion").value, host: $("sshHost").value,
+      regionShown: $("sshRegionWrap").style.display !== "none", userLabel: $("sshUserLabel").textContent,
+      hint: $("sshHint").textContent };
+    $("sshRegion").value = "cn-hangzhou"; $("sshRegion").dispatchEvent(new Event("input"));
+    var onlyRegion = $("sshHost").value;
+    $("sshUser").value = "abc01"; $("sshUser").dispatchEvent(new Event("input"));
+    var both = $("sshHost").value;
+    var hasSt = $("sshOut").textContent.indexOf("ssh -T abc01@abc01-cn-hangzhou.devops.aliyuncs.com") >= 0;
+    var hasCfg = $("sshOut").textContent.indexOf("Host abc01-cn-hangzhou.devops.aliyuncs.com") >= 0;
+    $("sshHost").value = "codeup.aliyun.com"; $("sshHost").dispatchEvent(new Event("input"));
+    $("sshRegion").value = "cn-beijing"; $("sshRegion").dispatchEvent(new Event("input"));
+    var manual = $("sshHost").value;
+    $("sshReset").click();
+    var reset = { user: $("sshUser").value, region: $("sshRegion").value, host: $("sshHost").value };
+    $("sshScene").value = "github"; $("sshScene").dispatchEvent(new Event("change"));
+    var gh = { regionShown: $("sshRegionWrap").style.display !== "none", host: $("sshHost").value,
+      userLabel: $("sshUserLabel").textContent, user: $("sshUser").value };
+    $("sshScene").value = "yunxiao"; $("sshScene").dispatchEvent(new Event("change"));
+    var back = { host: $("sshHost").value, user: $("sshUser").value, regionShown: $("sshRegionWrap").style.display !== "none" };
+    return JSON.stringify({ def: def, onlyRegion: onlyRegion, both: both,
+      hasSt: hasSt, hasCfg: hasCfg, manual: manual, reset: reset, gh: gh, back: back });
+  })()`));
+  assert.deepEqual(got.def, { user: "", region: "", host: "", regionShown: true, userLabel: "站点用户名", hint: "" },
+    "云效的站点用户名 / 站点区域 / Host 都不应预设，提示文案应为空");
+  assert.equal(got.onlyRegion, "", "只填站点区域时 Host 不拼（不能出现前导 -）");
+  assert.equal(got.both, "abc01-cn-hangzhou.devops.aliyuncs.com", "两项都填后拼出 Host");
+  assert.equal(got.hasSt, true, "输出里的 ssh -T 应使用拼出的 Host");
+  assert.equal(got.hasCfg, true, "输出里的 config 片段应使用拼出的 Host");
+  assert.equal(got.manual, "codeup.aliyun.com", "手改 Host 后不应被区域变动覆盖");
+  assert.deepEqual(got.reset, { user: "", region: "", host: "" });
+  assert.equal(got.gh.regionShown, false, "GitHub 场景不显示站点区域");
+  assert.equal(got.gh.host, "github.com");
+  assert.equal(got.gh.user, "git");
+  assert.equal(got.gh.userLabel, "用户名");
+  assert.equal(got.back.host, "");
+  assert.equal(got.back.user, "");
+  assert.equal(got.back.regionShown, true);
+});
