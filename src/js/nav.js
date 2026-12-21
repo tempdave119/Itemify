@@ -24,14 +24,15 @@ const NAV_ITEMS = {
 
 /* 默认归类；用户改动后以 localStorage 里的为准 */
 /* 导航分类方案版本：分类重排（方案升级）时 +1，不带当前版本的旧配置与旧自定义默认一次性失效、回到新出厂布局 */
-const NAV_VERSION = 4;
+const NAV_VERSION = 5;
 const NAV_DEFAULT = [
   { id: "c1", name: "格式化", items: ["xml", "json", "css", "html", "convert", "yaml"] },
-  { id: "c2", name: "密钥生成", items: ["ssh", "pw", "rnd"] },
   { id: "c3", name: "编码生成", items: ["b64", "urlenc", "uuid", "qr", "ts"] },
   { id: "c4", name: "加密/安全", items: ["sign", "hash", "bcrypt", "rsa"] },
   { id: "c5", name: "网络运维", items: ["ipcalc", "ipq", "dk"] },
-  { id: "c6", name: "隐私安全", items: ["mask", "wm"] }
+  { id: "c6", name: "隐私安全", items: ["wm"] },
+  { id: "c2", name: "密钥生成", items: ["ssh", "pw", "rnd"] },
+  { id: "c7", name: "信息脱敏", items: ["mask"] }
 ];
 
 let navCfg = [];

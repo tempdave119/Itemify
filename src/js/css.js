@@ -210,7 +210,7 @@ function buildCssItems(items, depth, container) {
   for (const it of items) {
     const row = document.createElement("div");
     row.className = "xn";
-    row.style.paddingLeft = (depth * TREE_PAD) + "px";
+    row.style.paddingLeft = treeIndent(depth) + "px";
     const h = document.createElement("div");
     h.className = "xh";
     if (it.kind === "text") {
@@ -240,7 +240,7 @@ function buildCssItems(items, depth, container) {
     buildCssItems(it.body, depth + 1, xc);
     row.appendChild(xc);
     const xf = document.createElement("div"); xf.className = "xf";
-    xf.style.paddingLeft = (depth * TREE_PAD) + "px";
+    xf.style.paddingLeft = "0px";
     xf.textContent = "}";
     row.appendChild(xf);
     container.appendChild(row);

@@ -78,7 +78,7 @@ function doValidateHTML() {
 function buildHtmlNode(node, depth) {
   const row = document.createElement("div");
   row.className = "xn";
-  row.style.paddingLeft = (depth * TREE_PAD) + "px";
+  row.style.paddingLeft = treeIndent(depth) + "px";
   if (node.nodeType === 8) {
     const h = document.createElement("div"); h.className = "xh";
     h.innerHTML = '<span class="c">&lt;!--' + escapeText(node.nodeValue) + '--&gt;</span>';
@@ -131,7 +131,7 @@ function buildHtmlNode(node, depth) {
   for (const c of children) { const cn = buildHtmlNode(c, depth + 1); if (cn) xc.appendChild(cn); }
   row.appendChild(xc);
   const xf = document.createElement("div"); xf.className = "xf";
-  xf.style.paddingLeft = (depth * TREE_PAD) + "px";
+  xf.style.paddingLeft = "0px";
   xf.innerHTML = closeTag;
   row.appendChild(xf);
   return row;

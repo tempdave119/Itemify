@@ -109,7 +109,7 @@
   .xn { white-space: normal; overflow-wrap: anywhere; }
   .xh { cursor: pointer; border-radius: 4px; }
   .xh:hover { background: #f2f4f8; }
-  .tw { display: inline-block; width: 14px; color: var(--muted); user-select: none; }
+  .tw { display: inline-block; width: 12px; color: var(--muted); user-select: none; }
   .xf { color: var(--punct); }
   .xclose-inline { display: none; color: var(--punct); }
   .xn.collapsed > .xc { display: none; }
@@ -377,6 +377,18 @@
   /* ============ 工具：敏感信息脱敏 ============ */
   .mask-preset.active { background: var(--primary); border-color: var(--primary); color: #fff; }
   .mask-preset.active:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+  .mask-preset-add { border-style: dashed; color: var(--muted); }
+  .mask-preset-add:hover { color: var(--primary); border-color: var(--primary); }
+  .mask-custom-presets { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+  .mask-custom-item { display: inline-flex; align-items: stretch; }
+  .mask-preset-custom { border-style: dashed; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .mask-preset-custom.active { border-style: solid; }
+  .mask-preset-del { padding: 8px 7px; border-left: none; border-top-left-radius: 0; border-bottom-left-radius: 0; color: var(--muted); font-size: 14px; line-height: 1; }
+  .mask-preset-del:hover { color: var(--error); border-color: #f0c4c4; background: #fce8e8; }
+  .mask-preset-edit { display: inline-flex; align-items: center; gap: 6px; }
+  .mask-preset-edit[hidden] { display: none; }
+  .mask-preset-edit input[type="text"] { flex: 0 0 160px; min-width: 140px; max-width: 200px; padding: 7px 10px; }
+  .mask-preset-edit button { padding: 7px 10px; }
   .mask-rules-box { margin-top: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
   .mask-rules-box summary { cursor: pointer; padding: 10px 14px; font-size: 13px; font-weight: 600; user-select: none; }
   .mask-rules-box[open] summary { border-bottom: 1px solid var(--border); }

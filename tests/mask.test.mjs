@@ -61,6 +61,9 @@ async function ensureBrowser(t) {
     chrome = spawn(CHROME, [
       "--headless=new",
       "--remote-debugging-port=" + PORT,
+      // 沙箱 / 无 GPU 环境下 Chrome 会拒绝启动，测试用浏览器不需要这两项隔离
+      "--no-sandbox",
+      "--disable-gpu",
       "--no-first-run",
       "--user-data-dir=" + mkdtempSync(join(tmpdir(), "itemify-mask-test-")),
       "file://" + join(ROOT, "src/index.html")
@@ -111,7 +114,7 @@ test("五类规则就位，低置信默认关闭，面板勾选与默认规则�
   assert.equal(info.domChecked, info.enabled, "面板默认勾选数应等于默认启用规则数");
 });
 
-test("入口独立：归类「隐私安全」且能打开脱敏面板", async function (t) {
+test("入口独立：单独归类「信息脱敏」且能打开脱敏面板", async function (t) {
   if (!await ensureBrowser(t)) return;
   const got = JSON.parse(await ev(`(function () {
     setTab("mask");
@@ -125,12 +128,12 @@ test("入口独立：归类「隐私安全」且能打开脱敏面板", async fu
       totalCats: navCfg.length
     });
   })()`));
-  assert.equal(got.catName, "隐私安全");
-  assert.deepEqual(got.items, ["mask", "wm"]);
+  assert.equal(got.catName, "信息脱敏");
+  assert.deepEqual(got.items, ["mask"]);
   assert.equal(got.active, true);
   assert.equal(got.toolShown, true);
   assert.equal(got.title, "敏感信息脱敏");
-  assert.equal(got.totalCats, 6);
+  assert.equal(got.totalCats, 7);
 });
 
 test("个人信息：手机号 / 邮箱 / 身份证 / 护照 / 座机 / 车牌按掩码脱敏", async function (t) {
@@ -160,6 +163,17 @@ test("网络与基础设施：IP / IPv6 / MAC / 内网域名 / URL；版本号�
   assert.ok(keep.text.includes("12:34:56"), "时间被误脱：" + keep.text);
   assert.ok(keep.text.includes("255.255.255.0"), "子网掩码被误脱：" + keep.text);
   assert.equal(keep.hits.length, 0, "不应有命中：" + JSON.stringify(keep.hits));
+});
+
+test("日志中的 IP.端口 与 IP:端口 脱敏 IP 部分；版本号与更长的点分数字串不误脱", async function (t) {
+  if (!await ensureBrowser(t)) return;
+  const r = await maskInPage("2026-12-21 vlan10 — 172.18.10.43.5353 —> 224.0.0.251.5353: udp\nssh 10.0.0.1:22 -> 172.18.10.44:443\nversion 1.2.3.4 ok\nbuild 10.2.3.4.5 done");
+  assert.ok(r.text.includes("172.18.*.*.5353"), "IP.端口未脱敏：" + r.text);
+  assert.ok(r.text.includes("224.0.*.*.5353"), "组播 IP.端口未脱敏：" + r.text);
+  assert.ok(r.text.includes("10.0.*.*:22"), "IP:端口未脱敏：" + r.text);
+  assert.ok(r.text.includes("172.18.*.*:443"), "IP:端口未脱敏：" + r.text);
+  assert.ok(r.text.includes("version 1.2.3.4"), "版本号被误脱：" + r.text);
+  assert.ok(r.text.includes("build 10.2.3.4.5"), "更长的点分数字串被误脱：" + r.text);
 });
 
 test("网络设备配置：多厂商口令 / SNMP / AAA / 路由 / VPN / 无线密钥都脱敏且保留命令结构", async function (t) {
@@ -292,14 +306,21 @@ test("面板端到端：预设勾选、脱敏、命中统计、占位符切换�
   if (!await ensureBrowser(t)) return;
   const got = JSON.parse(await ev(`(async function () {
     setTab("mask");
-    maskApplyPreset("personal");
+    maskClearPresets();
+    maskTogglePreset("personal");
     var pCount = maskEnabledRuleIds().length;
     var pCats = Array.from(new Set(Array.from(document.querySelectorAll("#maskCats input[data-rule]:checked")).map(function (c) { return c.dataset.cat; })));
-    maskApplyPreset("ops");
+    maskTogglePreset("personal");
+    var cancelCats = Array.from(new Set(Array.from(document.querySelectorAll("#maskCats input[data-rule]:checked")).map(function (c) { return c.dataset.cat; }))).sort();
+    var cancelCount = maskEnabledRuleIds().length;
+    var defaultCount = maskAllRules().filter(function (r) { return r.on !== false; }).length;
+    maskTogglePreset("ops");
     var oCats = Array.from(new Set(Array.from(document.querySelectorAll("#maskCats input[data-rule]:checked")).map(function (c) { return c.dataset.cat; }))).sort();
-    maskApplyPreset("all");
+    maskTogglePreset("ops");
+    maskTogglePreset("all");
     var aCount = maskEnabledRuleIds().length;
-    maskApplyPreset("ops");
+    maskTogglePreset("all");
+    maskTogglePreset("ops");
     $("maskInput").value = "联系 13800138000 ip 10.0.0.8\\nusername admin secret 9 $9$fakehashfake";
     $("maskInput").dispatchEvent(new Event("input"));
     $("maskMode").value = "mask";
@@ -319,13 +340,16 @@ test("面板端到端：预设勾选、脱敏、命中统计、占位符切换�
     await doMaskRun();
     var emptySt = { cls: $("status").className, text: $("status").textContent };
     return JSON.stringify({
-      pCount: pCount, pCats: pCats, oCats: oCats, aCount: aCount,
+      pCount: pCount, pCats: pCats, cancelCats: cancelCats, cancelCount: cancelCount, defaultCount: defaultCount,
+      oCats: oCats, aCount: aCount,
       out1: out1, stats1: stats1, st1: st1, out2: out2,
       sampleOut: sampleOut, sampleVal: MASK_SAMPLE, emptySt: emptySt,
       lastOut: maskLastOut, outEmpty: $("maskOut").textContent
     });
   })()`));
   assert.ok(got.pCount > 0 && got.pCats.length === 1 && got.pCats[0] === "personal", "个人信息预设勾选不对：" + JSON.stringify(got.pCats));
+  assert.deepEqual(got.cancelCats, ["finance", "netconfig", "network", "personal", "secret"], "取消全部预设后应恢复默认规则");
+  assert.equal(got.cancelCount, got.defaultCount, "取消全部预设后规则数应回到默认规则数");
   assert.deepEqual(got.oCats, ["netconfig", "network", "personal"]);
   assert.equal(got.aCount, 42, "全部预设应勾选全部规则");
   assert.ok(got.out1.includes("138****8000") && got.out1.includes("10.0.*.*") && got.out1.includes("secret 9 ******"), got.out1);
@@ -341,7 +365,7 @@ test("面板端到端：预设勾选、脱敏、命中统计、占位符切换�
   assert.equal(got.outEmpty, "");
 });
 
-test("面板布局与场景预设：文本框可见、规则区折叠、预设选中态与手动改动清除", async function (t) {
+test("面板布局与场景预设：文本框可见、规则范围默认展开、预设多选取并集、选中态与手动改动清除", async function (t) {
   if (!await ensureBrowser(t)) return;
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   const got = JSON.parse(await ev(`(function () {
@@ -357,45 +381,135 @@ test("面板布局与场景预设：文本框可见、规则区折叠、预设�
     function activePresets() {
       return Array.from(document.querySelectorAll("#tool-mask .mask-preset.active")).map(function (b) { return b.dataset.preset; });
     }
-    maskApplyPreset("device");
+    maskClearPresets();
+    maskTogglePreset("device");
     var devCats = enabledCats(); var activeDevice = activePresets();
-    maskApplyPreset("debug");
-    var dbgCats = enabledCats();
-    maskApplyPreset("finance");
-    var finCats = enabledCats();
-    maskApplyPreset("ops");
-    var activeOps = activePresets();
+    maskTogglePreset("debug");
+    var devDbgCats = enabledCats(); var activeDevDbg = activePresets();
+    maskTogglePreset("device");
+    var dbgCats = enabledCats(); var activeDebug = activePresets();
+    maskTogglePreset("debug");
+    var activeNone = activePresets().length; var defaultCats = enabledCats();
+    maskTogglePreset("finance");
+    maskTogglePreset("ops");
+    var finOpsCats = enabledCats(); var activeFinOps = activePresets();
     var summary = document.getElementById("maskRuleSummary").textContent;
     document.querySelector("#maskCats input[data-rule]").click();
     var activeAfterManual = activePresets().length;
     document.getElementById("maskPresetPersonal").click();
     var activeAfterClick = activePresets();
+    var ariaPersonal = document.getElementById("maskPresetPersonal").getAttribute("aria-pressed");
     return JSON.stringify({
       labels: presets.map(function (b) { return b.textContent; }),
       rulesOpenByDefault: box.open,
       inputBeforeCats: !!(input.compareDocumentPosition(cats) & Node.DOCUMENT_POSITION_FOLLOWING),
       inputVisible: rect.height > 0 && rect.top >= 0 && rect.bottom <= window.innerHeight,
       rectTop: Math.round(rect.top), rectBottom: Math.round(rect.bottom), vh: window.innerHeight,
-      devCats: devCats, activeDevice: activeDevice, dbgCats: dbgCats, finCats: finCats,
-      activeOps: activeOps, summary: summary, activeAfterManual: activeAfterManual,
-      activeAfterClick: activeAfterClick,
+      devCats: devCats, activeDevice: activeDevice, devDbgCats: devDbgCats, activeDevDbg: activeDevDbg,
+      dbgCats: dbgCats, activeDebug: activeDebug, activeNone: activeNone, defaultCats: defaultCats,
+      finOpsCats: finOpsCats, activeFinOps: activeFinOps,
+      summary: summary, activeAfterManual: activeAfterManual,
+      activeAfterClick: activeAfterClick, ariaPersonal: ariaPersonal,
       summaryPersonal: document.getElementById("maskRuleSummary").textContent
     });
   })()`));
   await cdp("Emulation.clearDeviceMetricsOverride", {});
   assert.deepEqual(got.labels, ["个人信息", "运维排障配置", "设备配置", "开发调试", "财务结算", "全部"]);
-  assert.equal(got.rulesOpenByDefault, false, "规则区默认应折叠");
+  assert.equal(got.rulesOpenByDefault, true, "规则范围默认应展开");
   assert.equal(got.inputBeforeCats, true, "文本框应排在规则区之前");
   assert.equal(got.inputVisible, true, "1280×900 首屏应完整看到文本框：top=" + got.rectTop + " bottom=" + got.rectBottom + " vh=" + got.vh);
   assert.deepEqual(got.devCats, ["netconfig"]);
-  assert.deepEqual(got.activeDevice, ["device"], "预设按钮应有选中态且唯一");
+  assert.deepEqual(got.activeDevice, ["device"], "预设按钮应有选中态");
+  assert.deepEqual(got.activeDevDbg, ["device", "debug"], "场景预设应支持多选");
+  assert.deepEqual(got.devDbgCats, ["netconfig", "network", "secret"], "多选预设应按并集勾选大类");
+  assert.deepEqual(got.activeDebug, ["debug"]);
   assert.deepEqual(got.dbgCats, ["network", "secret"]);
-  assert.deepEqual(got.finCats, ["finance", "personal"]);
-  assert.deepEqual(got.activeOps, ["ops"]);
-  assert.ok(got.summary.includes("已选 3 / 5 大类"), got.summary);
-  assert.equal(got.activeAfterManual, 0, "手动改勾选后应清除预设选中态");
+  assert.equal(got.activeNone, 0);
+  assert.deepEqual(got.defaultCats, ["finance", "netconfig", "network", "personal", "secret"], "取消全部预设应回到默认规则");
+  assert.deepEqual(got.activeFinOps, ["ops", "finance"], "财务结算 + 运维排障配置可同时选中");
+  assert.deepEqual(got.finOpsCats, ["finance", "netconfig", "network", "personal"], "多选预设大类的并集不对");
+  assert.ok(got.summary.includes("已选 4 / 5 大类"), got.summary);
+  assert.equal(got.activeAfterManual, 0, "手动改勾选后应清除全部预设选中态");
   assert.deepEqual(got.activeAfterClick, ["personal"], "点预设按钮应恢复选中态");
+  assert.equal(got.ariaPersonal, "true", "选中态应同步 aria-pressed");
   assert.ok(got.summaryPersonal.includes("已选 1 / 5 大类"), got.summaryPersonal);
+});
+
+test("自定义场景：按规则原样保存、命名、多选叠加、双击重命名、× 删除与 localStorage 持久化", async function (t) {
+  if (!await ensureBrowser(t)) return;
+  const got = JSON.parse(await ev(`(function () {
+    setTab("mask");
+    maskClearPresets();
+    maskCustomPresets.slice().forEach(function (p) { maskDeleteCustomPreset(p.id); });
+    localStorage.removeItem("itemify.mask.presets.v1");
+    maskRuleChecks().forEach(function (c) { c.checked = false; });
+    maskSyncCatBoxes();
+    document.getElementById("maskPresetAdd").click();
+    var editOpen = !document.getElementById("maskPresetEdit").hidden;
+    document.getElementById("maskPresetName").value = "空场景";
+    document.getElementById("maskPresetNameOk").click();
+    var emptyErr = { cls: document.getElementById("status").className, text: document.getElementById("status").textContent };
+    document.getElementById("maskPresetName").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    var closedByEsc = document.getElementById("maskPresetEdit").hidden;
+    ["phone", "address", "ipv4", "mac"].forEach(function (id) { document.querySelector('#maskCats input[data-rule="' + id + '"]').checked = true; });
+    maskSyncCatBoxes();
+    document.getElementById("maskPresetAdd").click();
+    document.getElementById("maskPresetName").value = "我的常用";
+    document.getElementById("maskPresetName").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    var btn = document.querySelector('#tool-mask .mask-preset-custom[data-preset]');
+    var saved = { name: btn ? btn.textContent : "", active: btn ? btn.classList.contains("active") : null };
+    var stored = JSON.parse(localStorage.getItem("itemify.mask.presets.v1") || "[]");
+    maskRuleChecks().forEach(function (c) { c.checked = false; });
+    maskSyncCatBoxes();
+    btn.click();
+    var restored = maskEnabledRuleIds().slice().sort();
+    maskTogglePreset("device");
+    var union = maskEnabledRuleIds().slice().sort();
+    var devIds = maskAllRules().filter(function (r) { return r.catId === "netconfig" && r.on !== false; }).map(function (r) { return r.id; });
+    var expectedUnion = Array.from(new Set(restored.concat(devIds))).sort();
+    document.getElementById("maskPresetAdd").click();
+    document.getElementById("maskPresetName").value = "我的常用";
+    document.getElementById("maskPresetNameOk").click();
+    var dupErr = { cls: document.getElementById("status").className, text: document.getElementById("status").textContent };
+    document.getElementById("maskPresetNameCancel").click();
+    btn.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    var renamePrefill = document.getElementById("maskPresetName").value;
+    document.getElementById("maskPresetName").value = "运维常用";
+    document.getElementById("maskPresetNameOk").click();
+    var btn2 = document.querySelector('#tool-mask .mask-preset-custom[data-preset]');
+    var renamed = { name: btn2.textContent, active: btn2.classList.contains("active") };
+    maskCustomPresets = [];
+    maskLoadCustomPresets();
+    maskRenderCustomPresets();
+    var reloaded = { names: maskCustomPresets.map(function (p) { return p.name; }), rules: (maskCustomPresets[0] ? maskCustomPresets[0].rules.slice().sort() : []), btnActive: document.querySelector('#tool-mask .mask-preset-custom.active') !== null };
+    document.querySelector("#tool-mask .mask-preset-del").click();
+    var afterDel = { count: maskCustomPresets.length, btn: document.querySelector("#tool-mask .mask-preset-custom[data-preset]") !== null, stored: localStorage.getItem("itemify.mask.presets.v1") };
+    localStorage.removeItem("itemify.mask.presets.v1");
+    maskCustomPresets = [];
+    maskRenderCustomPresets();
+    maskClearPresets();
+    maskSyncPresetRules([]);
+    return JSON.stringify({ editOpen: editOpen, emptyErr: emptyErr, closedByEsc: closedByEsc, saved: saved, stored: stored, restored: restored, union: union, expectedUnion: expectedUnion, dupErr: dupErr, renamePrefill: renamePrefill, renamed: renamed, reloaded: reloaded, afterDel: afterDel });
+  })()`));
+  assert.equal(got.editOpen, true, "点「存为场景」应出现行内命名输入框");
+  assert.equal(got.emptyErr.cls, "status err");
+  assert.ok(got.emptyErr.text.includes("请先勾选至少一条规则"), got.emptyErr.text);
+  assert.equal(got.closedByEsc, true, "Esc 应关闭命名输入框");
+  assert.equal(got.saved.name, "我的常用");
+  assert.equal(got.saved.active, false, "保存后自定义场景不应自动选中");
+  assert.equal(got.stored.length, 1);
+  assert.equal(got.stored[0].name, "我的常用");
+  assert.deepEqual(got.stored[0].rules.slice().sort(), ["address", "ipv4", "mac", "phone"]);
+  assert.deepEqual(got.restored, ["address", "ipv4", "mac", "phone"], "自定义场景应原样恢复勾选的规则（含低置信 address）");
+  assert.deepEqual(got.union, got.expectedUnion, "自定义场景与内置预设应可多选叠加取并集");
+  assert.equal(got.dupErr.cls, "status err");
+  assert.ok(got.dupErr.text.includes("已有同名场景"), got.dupErr.text);
+  assert.equal(got.renamePrefill, "我的常用", "双击应回填当前场景名");
+  assert.deepEqual(got.renamed, { name: "运维常用", active: true }, "重命名后保留选中态");
+  assert.deepEqual(got.reloaded.names, ["运维常用"], "刷新后应从 localStorage 恢复自定义场景");
+  assert.deepEqual(got.reloaded.rules, ["address", "ipv4", "mac", "phone"]);
+  assert.equal(got.reloaded.btnActive, true);
+  assert.deepEqual(got.afterDel, { count: 0, btn: false, stored: "[]" }, "× 删除应移除按钮并写回 localStorage");
 });
 
 test("大文本性能：1 万行设备配置在可接受时间内完成且无漏脱", async function (t) {

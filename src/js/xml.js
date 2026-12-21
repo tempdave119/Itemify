@@ -70,11 +70,15 @@ function getParsedTopNodes(text) {
     .filter(n => !(n.nodeType === 3 && n.nodeValue.trim() === ""));
   return { nodes, lenient: true, decl, doctype };
 }
-const TREE_PAD = 18;
+const TREE_PAD = 15;
+const TREE_MAX_DEPTH = 5;
+/* 行是嵌套 DOM，父行缩进会累加到子行：这里只返回「相对父行」的一级缩进，6 层后封顶；
+ * 再按 depth*PAD 叠加会让深层内容只剩一字宽 */
+function treeIndent(depth) { return depth > 0 && depth <= TREE_MAX_DEPTH ? TREE_PAD : 0; }
 function buildNode(node, depth) {
   const row = document.createElement("div");
   row.className = "xn";
-  row.style.paddingLeft = (depth * TREE_PAD) + "px";
+  row.style.paddingLeft = treeIndent(depth) + "px";
   if (node.nodeType === 8) {
     const h = document.createElement("div"); h.className = "xh";
     h.innerHTML = '<span class="c">&lt;!--' + escapeText(node.nodeValue) + '--&gt;</span>';
@@ -120,7 +124,7 @@ function buildNode(node, depth) {
     for (const c of children) { const cn = buildNode(c, depth + 1); if (cn) xc.appendChild(cn); }
     row.appendChild(xc);
     const xf = document.createElement("div"); xf.className = "xf";
-    xf.style.paddingLeft = (depth * TREE_PAD) + "px";
+    xf.style.paddingLeft = "0px";
     xf.innerHTML = closeTag;
     row.appendChild(xf);
   } else {
@@ -150,15 +154,37 @@ function setAllCollapsed(collapsed) {
     if (tw) tw.textContent = collapsed ? "▶" : "▼";
   });
 }
+/* 从 JSON 字符串 / 日志字段拷出的 XML 常被整段包在双引号里，内部引号成对写成 ""；识别到就还原后再解析 */
+function xmlUnwrapQuoted(text) {
+  const t = text.trim();
+  if (t.length > 2 && t[0] === '"' && t[t.length - 1] === '"') {
+    const inner = t.slice(1, -1);
+    if (/^<\??[A-Za-z]/.test(inner.trim()) && inner.indexOf('""') >= 0) {
+      return { text: inner.replace(/""/g, '"'), unwrapped: true };
+    }
+  }
+  return { text: text, unwrapped: false };
+}
+function xmlErrReason(r) {
+  const t = r.trim();
+  if (/^attributes construct error/i.test(t)) return '属性写法有误（常见：属性值引号不匹配，或引号成对写成了 ""）';
+  if (/^Start tag expected/i.test(t)) return "找不到起始标签（内容需以 < 开头；若是被双引号包住的 XML，请去掉外层引号）";
+  if (/^Extra content at the end of the document/i.test(t)) return "根元素结束后还有多余内容";
+  if (/^Opening and ending tag mismatch/i.test(t)) return "开始标签与结束标签不匹配";
+  if (/^Premature end of data in tag/i.test(t)) return "标签未闭合";
+  if (/^Couldn't find end of Start Tag/i.test(t)) return "开始标签缺少结尾 >";
+  return t;
+}
 function cleanError(msg) {
-  const lines = msg.split("\n").map(s => s.trim()).filter(Boolean);
+  const cleaned = msg.replace(/This page contains the following errors:?/ig, "").replace(/Below is a rendering[\s\S]*$/i, "");
+  const lines = cleaned.split("\n").map(s => s.trim()).filter(Boolean);
   for (const line of lines) {
     const m = line.match(/error on line\s+(\d+)\s+at column\s+(\d+)\s*:\s*(.+)/i);
-    if (m) return `第 ${m[1]} 行第 ${m[2]} 列：${m[3]}`;
+    if (m) return `第 ${m[1]} 行第 ${m[2]} 列：${xmlErrReason(m[3])}`;
   }
   for (const line of lines) {
     const m = line.match(/line\s+(\d+)\s*(?:column\s+(\d+))?\s*:\s*(.+)/i);
-    if (m) return `第 ${m[1]} 行${m[2] ? "第 " + m[2] + " 列" : ""}：${m[3]}`;
+    if (m) return `第 ${m[1]} 行${m[2] ? "第 " + m[2] + " 列" : ""}：${xmlErrReason(m[3])}`;
   }
   const meaningful = lines.filter(l => !/This page contains the following errors/i.test(l) && !/Below is a rendering/i.test(l));
   return meaningful[0] || msg;
@@ -192,8 +218,10 @@ function doFormatXMLInner(text) {
   return out.join("\n") + (out.length ? "\n" : "");
 }
 function doFormatXML() {
-  const text = input.value;
-  if (!text.trim()) { setStatus("idle", "请输入 XML 内容"); return; }
+  const raw = input.value;
+  if (!raw.trim()) { setStatus("idle", "请输入 XML 内容"); return; }
+  const pre = xmlUnwrapQuoted(raw);
+  const text = pre.text;
   const p = getParsedTopNodes(text);
   if (p.error) { setStatus("err", "格式错误：" + cleanError(p.error)); clearOutput(); return; }
   const indentUnit = INDENT_MAP[$("indent").value] || "    ";
@@ -203,11 +231,14 @@ function doFormatXML() {
   for (const n of p.nodes) serializeNode(n, indentUnit, 0, out);
   const result = out.join("\n") + (out.length ? "\n" : "");
   renderResult(buildTree(p.nodes), result);
-  setStatus("ok", p.lenient ? "✓ 已格式化（宽松模式：自动处理了多个根元素/尾部内容）" : "✓ 格式化成功");
+  const note = pre.unwrapped ? '（已自动还原外层双引号与 "" 转义）' : "";
+  setStatus("ok", (p.lenient ? "✓ 已格式化（宽松模式：自动处理了多个根元素/尾部内容）" : "✓ 格式化成功") + note);
 }
 function doMinifyXML() {
-  const text = input.value;
-  if (!text.trim()) { setStatus("idle", "请输入 XML 内容"); return; }
+  const raw = input.value;
+  if (!raw.trim()) { setStatus("idle", "请输入 XML 内容"); return; }
+  const pre = xmlUnwrapQuoted(raw);
+  const text = pre.text;
   const p = getParsedTopNodes(text);
   if (p.error) { setStatus("err", "格式错误：" + cleanError(p.error)); clearOutput(); return; }
   const sb = [];
@@ -216,17 +247,21 @@ function doMinifyXML() {
   for (const n of p.nodes) minifyWalk(n, sb);
   const result = sb.join("");
   renderResult(buildTree(p.nodes), result);
-  setStatus("ok", p.lenient ? "✓ 已压缩（宽松模式：自动处理了多个根元素/尾部内容）" : "✓ 已压缩");
+  const note = pre.unwrapped ? '（已自动还原外层双引号与 "" 转义）' : "";
+  setStatus("ok", (p.lenient ? "✓ 已压缩（宽松模式：自动处理了多个根元素/尾部内容）" : "✓ 已压缩") + note);
 }
 function doValidateXML() {
-  const text = input.value;
-  if (!text.trim()) { setStatus("idle", "请输入 XML 内容"); return; }
+  const raw = input.value;
+  if (!raw.trim()) { setStatus("idle", "请输入 XML 内容"); return; }
+  const pre = xmlUnwrapQuoted(raw);
+  const text = pre.text;
+  const note = pre.unwrapped ? '（已自动还原外层双引号与 "" 转义）' : "";
   const { error } = parseXML(text);
   if (error) {
     const r = lenientFormat(text);
     if (r.ok) setStatus("err", "非标准 XML（可用宽松模式处理）：" + cleanError(error));
     else setStatus("err", "格式错误：" + cleanError(error));
   } else {
-    setStatus("ok", "✓ XML 合法");
+    setStatus("ok", "✓ XML 合法" + note);
   }
 }

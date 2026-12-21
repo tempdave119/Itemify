@@ -51,6 +51,22 @@ function maskIsMaskAddr(v) {
   /* 子网掩码（前 1 后 0）与反掩码 / 通配符（前 0 后 1）不是主机地址，保留原样便于排障 */
   return (n & (n + 1)) === 0 || (inv & (inv + 1)) === 0;
 }
+/* IPv4 后面的点分数字既可能是日志里的 IP.端口，也可能是版本号中间的段；
+ * 靠上下文与端口范围区分，避免「为了排障保留 IP」变成漏脱 */
+function maskIpv4Ok(v, m) {
+  if (maskIsMaskAddr(v)) return false;
+  if (!m) return true;
+  const s = m.input, st = m.index, en = st + v.length;
+  const before = s.slice(Math.max(0, st - 24), st);
+  if (/\b(?:version|ver|rev|build|版本)\s*[=:：]?\s*$/i.test(before)) return false;
+  const after = s.slice(en);
+  if (!/^\./.test(after)) return true;
+  const dot = /^\.(\d{1,5})(?![\d.])/.exec(after);
+  if (!dot || +dot[1] > 65535) return false;
+  /* 短端口与版本号末段同形：只有地址里出现三位段时才当端口 */
+  if (dot[1].length < 4 && !v.split(".").some(function (o) { return o.length === 3; })) return false;
+  return true;
+}
 function maskHighEntropyOk(v) {
   if (v.length < 24) return false;
   const freq = {};
@@ -172,9 +188,9 @@ const MASK_CATS = [
     id: "network", name: "网络与基础设施", rules: [
       {
         id: "ipv4", name: "IPv4 地址", conf: "高", on: true, prio: 80,
-        desc: "IPv4 地址（每段 0–255 校验，排除版本号误报），保留前两段",
-        patterns: [{ re: /(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\w.])/gd }],
-        check: function (v) { return !maskIsMaskAddr(v); },
+        desc: "IPv4 地址（每段 0–255 校验，支持日志里的 IP.端口，排除版本号误报），保留前两段",
+        patterns: [{ re: /(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\w])/gd }],
+        check: maskIpv4Ok,
         mask: function (v) { const p = v.split("."); return p[0] + "." + p[1] + ".*.*"; }
       },
       {
@@ -474,7 +490,7 @@ const MASK_CATS = [
   }
 ];
 
-/* 场景预设：按用途勾选相应大类的默认规则（低置信项不勾）；all 勾选全部（含低置信） */
+/* 场景预设：可多选，按选中的预设取并集勾选相应大类的默认规则（低置信项不勾）；all 勾选全部（含低置信） */
 const MASK_PRESETS = {
   personal: { label: "个人信息", cats: ["personal"] },
   ops: { label: "运维排障配置", cats: ["netconfig", "network", "personal"] },
@@ -483,6 +499,12 @@ const MASK_PRESETS = {
   finance: { label: "财务结算", cats: ["finance", "personal"] },
   all: { label: "全部", cats: null }
 };
+/* 自定义场景：用户把当前勾选的规则集原样存成命名场景，存 localStorage；与内置预设一样可多选叠加 */
+const MASK_PRESET_STORE = "itemify.mask.presets.v1";
+const MASK_PRESET_NAME_MAX = 20;
+let maskCustomPresets = [];
+let maskPresetEditMode = null;
+let maskPresetSeq = 0;
 
 const MASK_SAMPLE = [
   "sysname SW-Core-01",
@@ -535,7 +557,7 @@ function maskCollectHits(text, enabled) {
           const start = idx[0], end = idx[1];
           if (end <= start) continue;
           const value = m[g];
-          if (rule.check && !rule.check(value)) continue;
+          if (rule.check && !rule.check(value, m, start, end)) continue;
           raw.push({ rule: rule, catId: cat.id, catName: cat.name, start: start, end: end, value: value });
         }
       });
@@ -669,7 +691,7 @@ function maskBuildCats() {
       maskRuleChecks().forEach(function (c) {
         if (c.dataset.cat === cat.id) c.checked = catChk.checked;
       });
-      maskSetPresetActive(null);
+      maskClearPresets();
       maskSyncCatBoxes();
     };
     const rulesBox = document.createElement("div");
@@ -683,7 +705,7 @@ function maskBuildCats() {
       chk.dataset.rule = rule.id;
       chk.dataset.cat = cat.id;
       chk.checked = rule.on !== false;
-      chk.onchange = function () { maskSetPresetActive(null); maskSyncCatBoxes(); };
+      chk.onchange = function () { maskClearPresets(); maskSyncCatBoxes(); };
       const txt = document.createElement("span");
       txt.textContent = rule.name;
       lbl.appendChild(chk);
@@ -729,22 +751,179 @@ function maskRenderStats(hits) {
     el.appendChild(pill);
   });
 }
-function maskApplyPreset(name) {
-  const preset = MASK_PRESETS[name];
-  if (!preset) return;
-  const cats = preset.cats;
+function maskActivePresetNames() {
+  return Array.prototype.slice.call(document.querySelectorAll("#tool-mask .mask-preset.active")).map(function (b) { return b.dataset.preset; });
+}
+function maskClearPresets() {
+  document.querySelectorAll("#tool-mask .mask-preset[data-preset]").forEach(function (b) {
+    b.classList.remove("active");
+    b.setAttribute("aria-pressed", "false");
+  });
+}
+function maskCustomPresetById(id) {
+  for (let i = 0; i < maskCustomPresets.length; i++) if (maskCustomPresets[i].id === id) return maskCustomPresets[i];
+  return null;
+}
+function maskPresetLabel(id) {
+  if (MASK_PRESETS[id]) return MASK_PRESETS[id].label;
+  const c = maskCustomPresetById(id);
+  return c ? c.name : id;
+}
+function maskNewPresetId() {
+  maskPresetSeq++;
+  return "c" + Date.now().toString(36) + maskPresetSeq.toString(36) + Math.random().toString(36).slice(2, 5);
+}
+function maskLoadCustomPresets() {
+  maskCustomPresets = [];
+  let raw = null;
+  try { raw = localStorage.getItem(MASK_PRESET_STORE); } catch (e) { return; }
+  if (!raw) return;
+  let arr;
+  try { arr = JSON.parse(raw); } catch (e) { return; }
+  if (!Array.isArray(arr)) return;
+  const valid = new Set(maskAllRules().map(function (r) { return r.id; }));
+  const seenName = new Set();
+  arr.forEach(function (p) {
+    if (!p || typeof p.name !== "string") return;
+    const name = p.name.trim().slice(0, MASK_PRESET_NAME_MAX);
+    if (!name || seenName.has(name)) return;
+    const rules = Array.isArray(p.rules) ? p.rules.filter(function (r) { return typeof r === "string" && valid.has(r); }).filter(function (r, i, list) { return list.indexOf(r) === i; }) : [];
+    if (!rules.length) return;
+    const id = typeof p.id === "string" && p.id && !MASK_PRESETS[p.id] && !maskCustomPresetById(p.id) ? p.id : maskNewPresetId();
+    seenName.add(name);
+    maskCustomPresets.push({ id: id, name: name, rules: rules });
+  });
+}
+function maskStoreCustomPresets() {
+  try { localStorage.setItem(MASK_PRESET_STORE, JSON.stringify(maskCustomPresets)); } catch (e) {}
+}
+function maskRenderCustomPresets() {
+  const box = $("maskCustomPresets");
+  if (!box) return;
+  const active = maskActivePresetNames();
+  box.innerHTML = "";
+  maskCustomPresets.forEach(function (p) {
+    const item = document.createElement("span");
+    item.className = "mask-custom-item";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "mask-preset mask-preset-custom";
+    btn.dataset.preset = p.id;
+    const on = active.indexOf(p.id) >= 0;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.title = p.rules.length + " 条规则 · 双击重命名";
+    btn.textContent = p.name;
+    btn.onclick = function () { maskTogglePreset(p.id); };
+    btn.ondblclick = function () { maskOpenPresetEdit({ mode: "rename", id: p.id }); };
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "mask-preset-del";
+    del.title = "删除场景「" + p.name + "」";
+    del.setAttribute("aria-label", "删除场景 " + p.name);
+    del.textContent = "×";
+    del.onclick = function (e) { e.stopPropagation(); maskDeleteCustomPreset(p.id); };
+    item.appendChild(btn);
+    item.appendChild(del);
+    box.appendChild(item);
+  });
+}
+/* 多选预设按并集勾选：内置按大类（「全部」含低置信 42 条）、自定义按保存的规则集原样；一个都没选时回到默认规则 */
+function maskSyncPresetRules(names) {
+  const active = names || maskActivePresetNames();
+  let all = false;
+  let any = false;
+  const cats = [];
+  const rulesOn = new Set();
+  active.forEach(function (n) {
+    const b = MASK_PRESETS[n];
+    if (b) {
+      any = true;
+      if (!b.cats) { all = true; return; }
+      b.cats.forEach(function (c) { if (cats.indexOf(c) < 0) cats.push(c); });
+      return;
+    }
+    const c = maskCustomPresetById(n);
+    if (c) { any = true; c.rules.forEach(function (r) { rulesOn.add(r); }); }
+  });
   maskRuleChecks().forEach(function (c) {
     const rule = maskFindRule(c.dataset.rule);
-    c.checked = !cats || (cats.indexOf(c.dataset.cat) >= 0 && rule && rule.on !== false);
+    if (!any) { c.checked = !!(rule && rule.on !== false); return; }
+    c.checked = all || rulesOn.has(c.dataset.rule) || (cats.indexOf(c.dataset.cat) >= 0 && !!rule && rule.on !== false);
   });
   maskSyncCatBoxes();
-  maskSetPresetActive(name);
-  setStatus("idle", "已按「" + preset.label + "」预设勾选，点击「脱敏」执行");
 }
-function maskSetPresetActive(name) {
-  document.querySelectorAll("#tool-mask .mask-preset").forEach(function (b) {
-    b.classList.toggle("active", b.dataset.preset === name);
-  });
+function maskTogglePreset(name) {
+  if (!MASK_PRESETS[name] && !maskCustomPresetById(name)) return;
+  const btn = document.querySelector('#tool-mask .mask-preset[data-preset="' + name + '"]');
+  if (!btn) return;
+  const on = !btn.classList.contains("active");
+  btn.classList.toggle("active", on);
+  btn.setAttribute("aria-pressed", on ? "true" : "false");
+  const active = maskActivePresetNames();
+  maskSyncPresetRules(active);
+  if (!active.length) setStatus("idle", "已取消全部场景预设，恢复默认规则勾选");
+  else setStatus("idle", "已选预设「" + active.map(maskPresetLabel).join(" + ") + "」，点击「脱敏」执行");
+}
+function maskOpenPresetEdit(target) {
+  const wrap = $("maskPresetEdit");
+  const input = $("maskPresetName");
+  if (!wrap || !input || !target) return;
+  if (target.mode === "rename") {
+    const c = maskCustomPresetById(target.id);
+    if (!c) return;
+    input.value = c.name;
+    $("maskPresetNameOk").textContent = "保存";
+  } else {
+    input.value = "";
+    $("maskPresetNameOk").textContent = "确定";
+  }
+  maskPresetEditMode = target;
+  wrap.hidden = false;
+  input.focus();
+  input.select();
+}
+function maskClosePresetEdit() {
+  maskPresetEditMode = null;
+  const wrap = $("maskPresetEdit");
+  if (wrap) wrap.hidden = true;
+}
+function maskSavePresetEdit() {
+  const edit = maskPresetEditMode;
+  if (!edit) return;
+  const input = $("maskPresetName");
+  const name = input.value.trim().slice(0, MASK_PRESET_NAME_MAX);
+  if (!name) { setStatus("err", "请输入场景名称"); input.focus(); return; }
+  const dup = maskCustomPresets.some(function (p) { return p.name === name && !(edit.mode === "rename" && p.id === edit.id); });
+  if (dup) { setStatus("err", "已有同名场景「" + name + "」"); input.focus(); return; }
+  if (edit.mode === "rename") {
+    const c = maskCustomPresetById(edit.id);
+    if (!c) { maskClosePresetEdit(); return; }
+    c.name = name;
+    maskStoreCustomPresets();
+    maskRenderCustomPresets();
+    maskClosePresetEdit();
+    setStatus("ok", "✓ 场景已重命名为「" + name + "」");
+    return;
+  }
+  const rules = maskEnabledRuleIds();
+  if (!rules.length) { setStatus("err", "请先勾选至少一条规则，再存为场景"); input.focus(); return; }
+  maskCustomPresets.push({ id: maskNewPresetId(), name: name, rules: rules });
+  maskStoreCustomPresets();
+  maskRenderCustomPresets();
+  maskClosePresetEdit();
+  setStatus("ok", "✓ 已保存场景「" + name + "」（" + rules.length + " 条规则），点击场景按钮即可套用");
+}
+function maskDeleteCustomPreset(id) {
+  const idx = maskCustomPresets.findIndex(function (p) { return p.id === id; });
+  if (idx < 0) return;
+  const name = maskCustomPresets[idx].name;
+  maskCustomPresets.splice(idx, 1);
+  maskStoreCustomPresets();
+  if (maskPresetEditMode && maskPresetEditMode.mode === "rename" && maskPresetEditMode.id === id) maskClosePresetEdit();
+  maskRenderCustomPresets();
+  maskSyncPresetRules(maskActivePresetNames());
+  setStatus("idle", "已删除场景「" + name + "」");
 }
 function maskFindRule(id) {
   const all = maskAllRules();
@@ -823,5 +1002,7 @@ function maskSaveResult() {
 
 if (typeof document !== "undefined" && document.getElementById("maskCats")) {
   maskBuildCats();
+  maskLoadCustomPresets();
+  maskRenderCustomPresets();
   maskUpdateCount();
 }

@@ -131,12 +131,19 @@ $("maskSample").onclick = maskFillSample;
 $("maskLoad").onclick = () => $("maskFile").click();
 $("maskFile").onchange = (e) => { const f = e.target.files[0]; if (f) maskLoadFile(f); e.target.value = ""; };
 $("maskClear").onclick = maskClearAll;
-$("maskPresetPersonal").onclick = () => maskApplyPreset("personal");
-$("maskPresetOps").onclick = () => maskApplyPreset("ops");
-$("maskPresetDevice").onclick = () => maskApplyPreset("device");
-$("maskPresetDebug").onclick = () => maskApplyPreset("debug");
-$("maskPresetFinance").onclick = () => maskApplyPreset("finance");
-$("maskPresetAll").onclick = () => maskApplyPreset("all");
+$("maskPresetPersonal").onclick = () => maskTogglePreset("personal");
+$("maskPresetOps").onclick = () => maskTogglePreset("ops");
+$("maskPresetDevice").onclick = () => maskTogglePreset("device");
+$("maskPresetDebug").onclick = () => maskTogglePreset("debug");
+$("maskPresetFinance").onclick = () => maskTogglePreset("finance");
+$("maskPresetAll").onclick = () => maskTogglePreset("all");
+$("maskPresetAdd").onclick = () => maskOpenPresetEdit({ mode: "create" });
+$("maskPresetNameOk").onclick = maskSavePresetEdit;
+$("maskPresetNameCancel").onclick = maskClosePresetEdit;
+$("maskPresetName").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); maskSavePresetEdit(); }
+  else if (e.key === "Escape") { e.preventDefault(); maskClosePresetEdit(); }
+});
 $("maskInput").addEventListener("input", maskUpdateCount);
 $("maskInput").addEventListener("dragover", (e) => e.preventDefault());
 $("maskInput").addEventListener("drop", (e) => {
@@ -164,6 +171,7 @@ $("yamlFormat").onclick = doYamlFormat;
 $("yamlMinify").onclick = doYamlMinify;
 $("yamlValidate").onclick = doYamlValidate;
 $("yamlCopy").onclick = yamlCopyResult;
+$("yamlSave").onclick = yamlSaveResult;
 $("yamlSample").onclick = yamlFillSample;
 $("yamlClear").onclick = yamlClearAll;
 $("yamlInput").addEventListener("input", yamlUpdateCount);

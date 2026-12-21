@@ -36,8 +36,10 @@ function xmlElementToJson(el) {
   return obj;
 }
 function doConvertXml2Json() {
-  const text = input.value;
-  if (!text.trim()) { setStatus("idle", "请输入 XML 内容"); return; }
+  const raw = input.value;
+  if (!raw.trim()) { setStatus("idle", "请输入 XML 内容"); return; }
+  const pre = xmlUnwrapQuoted(raw);
+  const text = pre.text;
   const { doc, error } = parseXML(text);
   if (error) { setStatus("err", "XML 错误：" + cleanError(error)); clearOutput(); return; }
   // 用根元素名作为顶层键，保证 JSON → XML 往返能还原根标签名
@@ -46,7 +48,7 @@ function doConvertXml2Json() {
   const unit = INDENT_MAP[$("indent").value] || "    ";
   const result = JSON.stringify(obj, null, unit);
   renderText(result, highlightJSON(result));
-  setStatus("ok", "✓ XML → JSON 转换完成");
+  setStatus("ok", "✓ XML → JSON 转换完成" + (pre.unwrapped ? '（已自动还原外层双引号与 "" 转义）' : ""));
 }
 // JSON → XML（约定：@attributes 渲染为属性，#text 渲染为文本节点；单键对象以该键为根，多键包裹 <root>）
 function doConvertJson2Xml() {

@@ -62,6 +62,9 @@ async function ensureBrowser() {
   chrome = spawn(CHROME, [
     "--headless=new",
     "--remote-debugging-port=" + PORT,
+    // 沙箱 / 无 GPU 环境下 Chrome 会拒绝启动，测试用浏览器不需要这两项隔离
+    "--no-sandbox",
+    "--disable-gpu",
     "--no-first-run",
     "--user-data-dir=" + mkdtempSync(join(tmpdir(), "itemify-test-chrome-")),
     "file://" + join(ROOT, "src/index.html")

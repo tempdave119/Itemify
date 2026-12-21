@@ -62,6 +62,9 @@ async function ensureBrowser(t) {
     chrome = spawn(CHROME, [
       "--headless=new",
       "--remote-debugging-port=" + PORT,
+      // 沙箱 / 无 GPU 环境下 Chrome 会拒绝启动，测试用浏览器不需要这两项隔离
+      "--no-sandbox",
+      "--disable-gpu",
       "--no-first-run",
       "--user-data-dir=" + mkdtempSync(join(tmpdir(), "itemify-nav-test-")),
       "file://" + join(ROOT, "src/index.html")
@@ -101,7 +104,7 @@ test("没有自定义默认时，恢复默认用的是出厂布局", async funct
     });
   })()`));
   assert.equal(got.hasBase, false);
-  assert.deepEqual(got.names, ["格式化", "密钥生成", "编码生成", "加密/安全", "网络运维", "隐私安全"]);
+  assert.deepEqual(got.names, ["格式化", "编码生成", "加密/安全", "网络运维", "隐私安全", "密钥生成", "信息脱敏"]);
   assert.equal(got.emptyCats, 0, "出厂布局不应有空的归类");
   assert.equal(got.fac, "none", "没有自定义默认时不该显示「恢复出厂」");
 });
@@ -140,7 +143,7 @@ test("恢复默认回到自定义默认，而不是出厂布局", async function
   })()`));
   assert.equal(got.n2, "我的工具", "恢复默认应回到自己设的那套");
   assert.equal(got.n0, "格式化");
-  assert.equal(got.cats, 6);
+  assert.equal(got.cats, 7);
 });
 
 test("恢复出厂会清掉自定义默认并回到出厂归类", async function (t) {
@@ -155,7 +158,7 @@ test("恢复出厂会清掉自定义默认并回到出厂归类", async function
     });
   })()`));
   assert.equal(got.hasBase, false, "恢复出厂必须真的清掉自定义默认");
-  assert.equal(got.n2, "编码生成");
+  assert.equal(got.n2, "加密/安全");
   assert.equal(got.fac, "none");
 });
 
@@ -183,11 +186,11 @@ test("旧配置升级：缺失的新功能回到出厂归类，用户自定义�
     var old = JSON.parse(JSON.stringify(NAV_DEFAULT)).filter(function (c) { return c.id !== "c3"; });
     old[0].name = "我的格式化";
     old.push({ id: "cx_custom", name: "自定义", items: [] });
-    localStorage.setItem("itemify.nav.v1", JSON.stringify({ v: 4, cats: old }));
+    localStorage.setItem("itemify.nav.v1", JSON.stringify({ v: NAV_VERSION, cats: old }));
     navLoad(); navRender();
     var cur = navCfg.map(function (c) { return { id: c.id, name: c.name, items: c.items.slice() }; });
     localStorage.clear();
-    localStorage.setItem("itemify.nav.base.v1", JSON.stringify({ v: 4, cats: old }));
+    localStorage.setItem("itemify.nav.base.v1", JSON.stringify({ v: NAV_VERSION, cats: old }));
     navLoad();
     var fromBase = navCfg.map(function (c) { return { id: c.id, name: c.name, items: c.items.slice() }; });
     localStorage.clear();
@@ -207,7 +210,7 @@ test("旧配置升级：缺失的新功能回到出厂归类，用户自定义�
   assert.ok(got.cur.some(function (c) { return c.id === "cx_custom"; }), "用户自建归类不应丢失");
 });
 
-test("旧方案配置（无版本号）一次性重置为新 6 类出厂布局，旧自定义默认失效", async function (t) {
+test("旧方案配置（无版本号）一次性重置为新 7 类出厂布局，旧自定义默认失效", async function (t) {
   if (!await ensureBrowser(t)) return;
   const got = JSON.parse(await ev(`(function () {
     localStorage.clear();
@@ -232,7 +235,7 @@ test("旧方案配置（无版本号）一次性重置为新 6 类出厂布局�
     });
   })()`));
   assert.equal(got.hasBaseLegacy, false, "旧方案的自定义默认应失效");
-  assert.deepEqual(got.names, ["格式化", "密钥生成", "编码生成", "加密/安全", "网络运维", "隐私安全"]);
+  assert.deepEqual(got.names, ["格式化", "编码生成", "加密/安全", "网络运维", "隐私安全", "密钥生成", "信息脱敏"]);
   assert.equal(got.total, 23, "新出厂布局应覆盖全部 23 个功能（Java 已移除，新增 YAML 格式化）");
   assert.equal(got.navButtons, 23);
 });
@@ -244,7 +247,7 @@ test("当前版本配置含未知功能：丢弃未知项与空掉的归类，�
     var cfg = JSON.parse(JSON.stringify(NAV_DEFAULT));
     cfg.push({ id: "c9", name: "在线格式化", items: ["js", "sql"] });
     cfg.push({ id: "cx_empty", name: "我的空归类", items: [] });
-    localStorage.setItem("itemify.nav.v1", JSON.stringify({ v: 4, cats: cfg }));
+    localStorage.setItem("itemify.nav.v1", JSON.stringify({ v: NAV_VERSION, cats: cfg }));
     navLoad(); navRender();
     return JSON.stringify({
       names: navCfg.map(function (c) { return c.name; }),
@@ -252,7 +255,7 @@ test("当前版本配置含未知功能：丢弃未知项与空掉的归类，�
       jsLeft: document.querySelector('.nav-item[data-fmt="js"]') !== null
     });
   })()`));
-  assert.deepEqual(got.names, ["格式化", "密钥生成", "编码生成", "加密/安全", "网络运维", "隐私安全", "我的空归类"]);
+  assert.deepEqual(got.names, ["格式化", "编码生成", "加密/安全", "网络运维", "隐私安全", "密钥生成", "信息脱敏", "我的空归类"]);
   assert.equal(got.items, 23);
   assert.equal(got.jsLeft, false);
 });

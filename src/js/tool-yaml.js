@@ -212,6 +212,16 @@ function yamlCopyResult() {
   if (!yamlLastOut) { setStatus("idle", "没有可复制的结果"); return; }
   copyText(yamlLastOut, "✓ 已复制结果");
 }
+function yamlSaveResult() {
+  if (!yamlLastOut) { setStatus("idle", "没有可下载的结果"); return; }
+  const blob = new Blob([yamlLastOut], { type: "text/yaml" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "formatted.yaml";
+  a.click();
+  URL.revokeObjectURL(a.href);
+  setStatus("ok", "✓ 已下载 YAML 结果");
+}
 function yamlFillSample() {
   $("yamlInput").value = YAML_SAMPLE;
   yamlUpdateCount();

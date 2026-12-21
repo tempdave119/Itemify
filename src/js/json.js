@@ -4,20 +4,36 @@
 "use strict";
 
 /* ============ JSON ============ */
+/* JSON.parse 的报错是浏览器原始英文：取行列号并译成中文原因；内容像 XML / HTML 时提示去哪切 */
 function jsonErrorToLineCol(text, msg) {
-  const m = msg.match(/position (\d+)/i);
-  if (m) {
-    const pos = parseInt(m[1], 10);
-    const before = text.slice(0, pos);
-    const lines = before.split("\n");
-    const line = lines.length;
-    const col = lines[lines.length - 1].length + 1;
-    const reason = msg.replace(/\s+in JSON at position \d+/i, "").trim() || msg;
-    return `第 ${line} 行第 ${col} 列：${reason}`;
+  let line = 0, col = 0;
+  const pm = msg.match(/position (\d+)/i);
+  if (pm) {
+    const lines = text.slice(0, parseInt(pm[1], 10)).split("\n");
+    line = lines.length;
+    col = lines[lines.length - 1].length + 1;
+  } else {
+    const lc = msg.match(/line (\d+) column (\d+)/i);
+    if (lc) { line = parseInt(lc[1], 10); col = parseInt(lc[2], 10); }
   }
-  const m2 = msg.match(/line (\d+)(?: column (\d+))?/i);
-  if (m2) return `第 ${m2[1]} 行${m2[2] ? "第 " + m2[2] + " 列" : ""}：${msg}`;
-  return msg;
+  const tk = msg.match(/Unexpected token '([^']*)'/i) || msg.match(/Unexpected token (\S)/i);
+  let reason;
+  if (/Unexpected end of JSON input/i.test(msg)) reason = "JSON 内容不完整（可能缺少 }、] 或双引号）";
+  else if (/Unexpected non-whitespace character after JSON/i.test(msg)) reason = "一个 JSON 值结束后还有多余内容";
+  else if (/Expected double-quoted property name/i.test(msg)) reason = "此处应为用双引号包裹的属性名（常见原因：末尾多了逗号）";
+  else if (/Expected property name or '\}'/i.test(msg)) reason = "此处应为用双引号包裹的属性名或 }";
+  else if (/Expected ',' or '\}' after property value/i.test(msg)) reason = "属性后面缺少逗号，或对象缺少 }";
+  else if (/Expected ',' or '\]' after array element/i.test(msg)) reason = "数组元素后面缺少逗号，或数组缺少 ]";
+  else if (/Unterminated string/i.test(msg)) reason = "字符串未闭合（缺少结尾双引号）";
+  else if (/Bad control character in string literal/i.test(msg)) reason = "字符串里有未转义的控制字符（如直接换行）";
+  else if (tk) reason = "出现意外字符 '" + tk[1] + "'";
+  else reason = msg.replace(/\s+in JSON at position \d+/i, "").replace(/\s*\(line \d+ column \d+\)\s*$/i, "").trim() || msg;
+  let out = (line > 0 ? "第 " + line + " 行第 " + col + " 列：" : "") + reason;
+  const t = text.trim();
+  if (/^</.test(t)) out += "；当前内容看起来像 XML / HTML，请切到「XML」格式化或「XML⇄JSON」";
+  else if (/^"/.test(t) && /<\/?[A-Za-z]/.test(t)) out += "；当前内容看起来像被双引号包住的 XML（内部引号成对写成 \"\"），可整段粘到「XML」格式化或「XML⇄JSON」，会自动还原";
+  else if (/<\/?[A-Za-z][\w.:-]*[^>]*>/.test(t) && !/^[[{]/.test(t)) out += "；当前内容看起来像 XML / HTML，请切到「XML」格式化或「XML⇄JSON」";
+  return out;
 }
 function highlightJSON(json) {
   let out = "";
@@ -101,7 +117,7 @@ function jsonPrimitiveSpan(v) {
 function buildJsonNode(value, key, depth, comma) {
   const row = document.createElement("div");
   row.className = "xn";
-  row.style.paddingLeft = (depth * TREE_PAD) + "px";
+  row.style.paddingLeft = treeIndent(depth) + "px";
   const isArr = Array.isArray(value);
   const isObj = value !== null && typeof value === "object";
   const h = document.createElement("div");
@@ -138,7 +154,7 @@ function buildJsonNode(value, key, depth, comma) {
   }
   row.appendChild(xc);
   const xf = document.createElement("div"); xf.className = "xf";
-  xf.style.paddingLeft = (depth * TREE_PAD) + "px";
+  xf.style.paddingLeft = "0px";
   xf.textContent = close + (comma ? "," : "");
   row.appendChild(xf);
   return row;
