@@ -176,6 +176,33 @@ $("yamlSample").onclick = yamlFillSample;
 $("yamlClear").onclick = yamlClearAll;
 $("yamlInput").addEventListener("input", yamlUpdateCount);
 
+$("diffMode").onchange = () => {
+  diffUpdateCount();
+  diffClearOut();
+  setStatus("idle", "已切换对比模式，点「对比」重新计算");
+};
+$("diffViewSplit").onclick = () => diffSetView("split");
+$("diffViewUnified").onclick = () => diffSetView("unified");
+$("diffRun").onclick = doDiffRun;
+$("diffCopy").onclick = diffCopyResult;
+$("diffSave").onclick = diffSaveResult;
+$("diffSample").onclick = diffFillSample;
+$("diffClear").onclick = diffClearAll;
+$("diffLoadLeft").onclick = () => $("diffLeftFile").click();
+$("diffLoadRight").onclick = () => $("diffRightFile").click();
+$("diffLeftFile").onchange = (e) => { diffLoadFile("left", e.target.files[0]); e.target.value = ""; };
+$("diffRightFile").onchange = (e) => { diffLoadFile("right", e.target.files[0]); e.target.value = ""; };
+["diffLeft", "diffRight"].forEach(function (id) {
+  const el = $(id);
+  el.addEventListener("input", diffUpdateCount);
+  el.addEventListener("dragover", (e) => e.preventDefault());
+  el.addEventListener("drop", (e) => {
+    e.preventDefault();
+    diffLoadFile(id === "diffLeft" ? "left" : "right", e.dataTransfer.files[0]);
+  });
+});
+diffUpdateCount();
+
 $("wmFile").onchange = (e) => { wmPickFiles(e.target.files); e.target.value = ""; };
 $("wmAdd").onclick = wmAddMark;
 $("wmDownloadAll").onclick = wmDownloadAll;

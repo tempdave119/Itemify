@@ -909,6 +909,48 @@
       </details>
     </section>
 
+    <!-- 文本与结构化对比（Diff） -->
+    <section class="tool-section" id="tool-diff">
+      <p class="tool-intro">对比两段文本、JSON 或 XML 的差异：支持自动识别、纯文本逐行、JSON / XML 结构、所有值（列出全部值含相同行）；并排 / 统一两种视图，全程本地零依赖。</p>
+      <div class="toolbar">
+        <label class="chk">对比模式
+          <select id="diffMode" aria-label="对比模式">
+            <option value="auto">自动识别</option>
+            <option value="text">纯文本（逐行）</option>
+            <option value="json">JSON 结构</option>
+            <option value="xml">XML 结构</option>
+            <option value="value">所有值（含相同行）</option>
+          </select>
+        </label>
+        <span class="spacer"></span>
+        <button class="tab active" id="diffViewSplit" aria-pressed="true">并排</button>
+        <button class="tab" id="diffViewUnified" aria-pressed="false">统一</button>
+        <label class="chk"><input type="checkbox" id="diffIgnoreSpace"> 忽略首尾空白</label>
+        <label class="chk"><input type="checkbox" id="diffIgnoreCase"> 忽略大小写</label>
+      </div>
+      <div class="panes">
+        <div class="pane">
+          <div class="label"><span>原始内容</span><span class="out-tools"><button class="mini" id="diffLoadLeft">载入文件</button><span id="diffLeftCount"></span></span></div>
+          <textarea id="diffLeft" aria-label="原始内容" spellcheck="false" placeholder="在此粘贴原始文本、JSON 或 XML…"></textarea>
+          <input type="file" id="diffLeftFile" style="display:none" accept=".txt,.json,.xml,.html,.css,.yml,.yaml,.conf,.cfg,.log,text/plain">
+        </div>
+        <div class="pane">
+          <div class="label"><span>对比内容</span><span class="out-tools"><button class="mini" id="diffLoadRight">载入文件</button><span id="diffRightCount"></span></span></div>
+          <textarea id="diffRight" aria-label="对比内容" spellcheck="false" placeholder="在此粘贴修改后的文本、JSON 或 XML…"></textarea>
+          <input type="file" id="diffRightFile" style="display:none" accept=".txt,.json,.xml,.html,.css,.yml,.yaml,.conf,.cfg,.log,text/plain">
+        </div>
+      </div>
+      <div class="toolbar">
+        <button class="primary" id="diffRun">对比</button>
+        <button id="diffCopy">复制结果</button>
+        <button id="diffSave">下载结果</button>
+        <button id="diffSample">填入示例</button>
+        <button id="diffClear">清空</button>
+        <span class="diff-stats" id="diffStats"></span>
+      </div>
+      <div class="diff-out" id="diffOut"></div>
+    </section>
+
   </div><!-- /toolPanel -->
 
   <div class="status-bar">
@@ -947,6 +989,7 @@
 <script src="js/tool-bcrypt.js"></script>
 <script src="js/tool-mask.js"></script>
 <script src="js/tool-yaml.js"></script>
+<script src="js/tool-diff.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

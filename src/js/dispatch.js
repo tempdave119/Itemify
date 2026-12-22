@@ -42,7 +42,7 @@ const FMT_META = {
   html: ["HTML", "美化 · 压缩（DOMParser，零依赖）"],
   convert: ["XML⇄JSON", "XML 与 JSON 互转（零依赖）"]
 };
-const TOOL_FORMATS = new Set(["pw", "b64", "wm", "ipq", "dk", "yaml", "urlenc", "uuid", "rnd", "hash", "rsa", "sign", "qr", "bcrypt", "ipcalc", "ts", "ssh", "mask"]);
+const TOOL_FORMATS = new Set(["pw", "b64", "wm", "ipq", "dk", "yaml", "urlenc", "uuid", "rnd", "hash", "rsa", "sign", "qr", "bcrypt", "ipcalc", "ts", "ssh", "mask", "diff"]);
 function isTool(fmt) { return TOOL_FORMATS.has(fmt); }
 const TOOL_META = {
   pw: ["密码生成", "使用浏览器安全随机数生成高强度随机密码"],
@@ -63,7 +63,8 @@ const TOOL_META = {
   sign: ["签名 / 验签", "HMAC-SHA256/512、RSA 签名与 RSA-PSS、ECDSA P-256/384/521（原生 crypto.subtle）"],
   qr: ["二维码", "生成二维码并下载 PNG，或上传图片本地解码（引擎 vendor/qrcode.iife.js，无需联网）"],
   bcrypt: ["Bcrypt 哈希", "生成 bcrypt 哈希与校验密码（引擎 vendor/bcrypt.iife.js，本地计算）"],
-  mask: ["敏感信息脱敏", "按分类脱敏敏感信息：个人信息 / 网络与基础设施 / 网络设备配置 / 凭证与密钥 / 财务信息（本地正则 + 校验和，零依赖）"]
+  mask: ["敏感信息脱敏", "按分类脱敏敏感信息：个人信息 / 网络与基础设施 / 网络设备配置 / 凭证与密钥 / 财务信息（本地正则 + 校验和，零依赖）"],
+  diff: ["Diff 对比", "支持自动识别 / 纯文本逐行 / JSON 结构 / XML 结构 / 所有值（含相同行），并排 / 统一视图（本地，零依赖）"]
 };
 function updateForFormat() {
   $("inLabel").textContent = LABELS[currentFormat] || "输入";

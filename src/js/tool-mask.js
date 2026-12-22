@@ -67,15 +67,44 @@ function maskIpv4Ok(v, m) {
   if (dot[1].length < 4 && !v.split(".").some(function (o) { return o.length === 3; })) return false;
   return true;
 }
-function maskHighEntropyOk(v) {
-  if (v.length < 24) return false;
+function maskShannonEntropy(v) {
   const freq = {};
   for (let i = 0; i < v.length; i++) { const ch = v[i]; freq[ch] = (freq[ch] || 0) + 1; }
   let h = 0;
   for (const k in freq) { const p = freq[k] / v.length; h -= p * Math.log2(p); }
-  if (h < 4.2) return false;
+  return h;
+}
+function maskHighEntropyOk(v) {
+  if (v.length < 24) return false;
+  if (maskShannonEntropy(v) < 4.2) return false;
   const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter(function (r) { return r.test(v); }).length;
   return classes >= 2;
+}
+/* 无厂商前缀的接口 token / api key / 签名：纯数字单号与大写常量枚举不算凭证 */
+function maskApiTokenOk(v) {
+  if (v.length < 20 || v.length > 128) return false;
+  const classes = [/[a-z]/, /[A-Z]/, /\d/].filter(function (r) { return r.test(v); }).length;
+  if (classes < 2 || /^[A-Z0-9_]+$/.test(v)) return false;
+  return maskShannonEntropy(v) >= 4.0;
+}
+/* 接口报文中业务单号键名后的数字，形态像座机号或银行卡时也不是个人联系方式 */
+function maskBizCodeContext(m) {
+  if (!m || !m.input) return false;
+  const before = m.input.slice(Math.max(0, m.index - 40), m.index);
+  const km = /([A-Za-z_][A-Za-z0-9_.-]*)["']?\s*[:=]\s*["']?$/.exec(before);
+  if (!km) return false;
+  const key = km[1];
+  /* 整键名 / 下划线与驼峰后缀；不能直接子串匹配，否则 valid 这类以 id 结尾的词会被当成业务键 */
+  return /(?:^|[_-])(?:receipt|order|transaction|trans|serial|tracking|trade|flow|request|msg|message|seq|biz|erp|warehouse|company|code|id)s?$/i.test(key) ||
+    /[a-z0-9](?:Receipt|Order|Transaction|Trans|Serial|Tracking|Trade|Flow|Request|Msg|Message|Seq|Biz|Erp|Warehouse|Company|Code|Id)s?$/.test(key);
+}
+/* 接口日志里整段 JSON / XML 常被双引号包住、内部引号写成 ""；不还原会让字段名与值的匹配失效 */
+function maskUnwrapQuoted(text) {
+  const m = /^(\s*)"([\s\S]+)"(\s*)$/.exec(text);
+  if (m && m[2].indexOf('""') >= 0 && /^\s*[{\[<]/.test(m[2])) {
+    return { text: m[1] + m[2].replace(/""/g, '"') + m[3], unwrapped: true };
+  }
+  return { text: text, unwrapped: false };
 }
 
 /* ============ 掩码样式（「掩码」模式逐类型保留可辨认的首尾） ============ */
@@ -109,6 +138,7 @@ const MASK_CATS = [
         id: "landline", name: "座机号", conf: "中", on: true, prio: 75,
         desc: "带区号的固定电话（如 010-12345678）",
         patterns: [{ re: /(?<![\d.])\(?0\d{2,3}\)?[-\s]?\d{7,8}(?!\d)/gd }],
+        check: function (v, m) { return !maskBizCodeContext(m); },
         mask: function (v) {
           const m = v.match(/^(\(?0\d{2,3}\)?[-\s]?)(\d{7,8})$/);
           return m ? m[1] + "****" + m[2].slice(-4) : "******";
@@ -433,11 +463,25 @@ const MASK_CATS = [
       },
       {
         id: "generic_kv", name: "键值凭证（password / secret / token 等）", conf: "中", on: true, prio: 77,
-        desc: ".env / properties / YAML / JSON / 查询参数里的 password、secret、token、api_key、access_key、session 等键值；引号值可含空格",
-        patterns: [{
-          re: /(^|[\s,;{(&?"'])(["']?)(?:[A-Za-z0-9_.-]*(?:password|passwd|pwd|secret[_-]?access[_-]?key|secret[_-]?key|secretkey|secret|token|api[_-]?key|apikey|access[_-]?key|accesskey|private[_-]?key|privatekey|credential|auth[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?id|sessid|api[_-]?secret|client[_-]?secret|passphrase|encrypt[_-]?key|signature|sig|x-amz-signature|x-amz-credential|access_token|refresh_token|session_token|aws_secret_access_key|aws_access_key_id|accountkey|shared[_-]?key))\2\s*[:=]\s*(["']?)([^\s"'&;,}]+|(?<=["'])[^\n]*?(?=\3))\3/dgi, g: 4
-        }],
+        desc: ".env / properties / YAML / JSON / 查询参数与 XML 元素 / 属性里的凭证键值（含 AppKey / AppSecret / apiToken 等），不限长度；引号值可含空格",
+        patterns: [
+          {
+            re: /(^|[\s,;{(&?"'])(["']?)(?:[A-Za-z0-9_.-]*(?:password|passwd|pwd|secret[_-]?access[_-]?key|secret[_-]?key|secretkey|secret|token|api[_-]?key|apikey|app[_-]?key|app[_-]?secret|api[_-]?token|access[_-]?key|accesskey|private[_-]?key|privatekey|credential|auth[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?id|sessid|api[_-]?secret|client[_-]?secret|client[_-]?key|passphrase|encrypt[_-]?key|signature|sig|x-amz-signature|x-amz-credential|access_token|refresh_token|session_token|aws_secret_access_key|aws_access_key_id|accountkey|shared[_-]?key|authorization))\2\s*[:=]\s*(["']?)([^\s"'&;,}]+|(?<=["'])[^\n]*?(?=\3))\3/dgi, g: 4
+          },
+          /* XML 元素与 key=value 的捕获组位置不同，单独一条而不是合并进上面的正则 */
+          { re: /<([A-Za-z0-9_.-]*(?:password|passwd|pwd|secret[_-]?access[_-]?key|secret[_-]?key|secretkey|secret|token|api[_-]?key|apikey|app[_-]?key|app[_-]?secret|api[_-]?token|access[_-]?key|accesskey|private[_-]?key|privatekey|credential|auth[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?id|sessid|api[_-]?secret|client[_-]?secret|client[_-]?key|passphrase|encrypt[_-]?key|signature|sig|x-amz-signature|x-amz-credential|access_token|refresh_token|session_token|aws_secret_access_key|aws_access_key_id|accountkey|shared[_-]?key|authorization))>\s*([^<\n]*?)\s*<\/\1>/dgi, g: 2 },
+          /* api / appId 按整体键名匹配：api 若为子串会把 rapid 之类字段名也脱掉 */
+          { re: /(^|[\s,;{(&?"'])(["']?)(?:api|app[_-]?id|application[_-]?id)\2\s*[:=]\s*(["']?)([^\s"'&;,}]+|(?<=["'])[^\n]*?(?=\3))\3/dgi, g: 4 },
+          { re: /<(api|app[_-]?id|application[_-]?id)>\s*([^<\n]*?)\s*<\/\1>/dgi, g: 2 }
+        ],
         mask: function () { return "******"; }
+      },
+      {
+        id: "api_token", name: "接口高熵令牌 / API Key", conf: "中", on: true, prio: 76,
+        desc: "接口 XML / JSON 中无厂商前缀的 token / api key / 签名（长度 20–128、混合字符且香农熵 ≥ 4.0）；业务单号与大写常量枚举不误伤",
+        patterns: [{ re: /[A-Za-z0-9+\/_=-]{20,}/gd }],
+        check: function (v) { return maskApiTokenOk(v); },
+        mask: function (v) { return v.slice(0, 4) + "******"; }
       },
       {
         id: "high_entropy", name: "高熵未知密钥", conf: "低", on: false, prio: 40,
@@ -454,7 +498,12 @@ const MASK_CATS = [
         id: "bankcard", name: "银行卡 / 信用卡号", conf: "高", on: true, prio: 88,
         desc: "13–19 位数字且通过 Luhn 校验（兼容空格 / 连字符分组）",
         patterns: [{ re: /(?<![\d.])(?:\d[ -]?){12,18}\d(?![\d.])/gd }],
-        check: function (v) { const d = v.replace(/\D/g, ""); return d.length >= 13 && d.length <= 19 && maskLuhnOk(d); },
+        check: function (v, m) {
+          const d = v.replace(/\D/g, "");
+          if (d.length < 13 || d.length > 19 || !maskLuhnOk(d)) return false;
+          /* 接口报文里的业务单号（ReceiptId / TransactionId 等）碰巧过 Luhn 也不是银行卡 */
+          return !maskBizCodeContext(m);
+        },
         mask: function (v) {
           const d = v.replace(/\D/g, "");
           return d.slice(0, 4) + "*".repeat(Math.max(d.length - 8, 4)) + d.slice(-4);
@@ -828,7 +877,7 @@ function maskRenderCustomPresets() {
     box.appendChild(item);
   });
 }
-/* 多选预设按并集勾选：内置按大类（「全部」含低置信 42 条）、自定义按保存的规则集原样；一个都没选时回到默认规则 */
+/* 多选预设按并集勾选：内置按大类（「全部」含低置信 43 条）、自定义按保存的规则集原样；一个都没选时回到默认规则 */
 function maskSyncPresetRules(names) {
   const active = names || maskActivePresetNames();
   let all = false;
@@ -932,7 +981,8 @@ function maskFindRule(id) {
 }
 async function doMaskRun() {
   if (maskBusy) return;
-  const text = $("maskInput").value;
+  const pre = maskUnwrapQuoted($("maskInput").value);
+  const text = pre.text;
   if (!text) {
     setStatus("err", "请先输入或载入要脱敏的文本");
     maskClearOutput();
@@ -954,8 +1004,9 @@ async function doMaskRun() {
     $("maskOut").textContent = res.text;
     $("maskOutCount").textContent = res.text.length + " 字符";
     maskRenderStats(res.hits);
-    if (!res.hits.length) setStatus("idle", "未命中任何已勾选的敏感信息类型（可检查分类勾选或尝试「全部」）");
-    else setStatus("ok", "✓ 已脱敏 " + res.hits.length + " 处敏感信息");
+    const note = pre.unwrapped ? '（已自动还原外层双引号与 "" 转义）' : "";
+    if (!res.hits.length) setStatus("idle", "未命中任何已勾选的敏感信息类型（可检查分类勾选或尝试「全部」）" + note);
+    else setStatus("ok", "✓ 已脱敏 " + res.hits.length + " 处敏感信息" + note);
   } catch (e) {
     maskClearOutput();
     setStatus("err", (e && e.message) || String(e));

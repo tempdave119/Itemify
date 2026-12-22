@@ -3,12 +3,18 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, existsSync } from "node:fs";
+import { mkdtempSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const MASK_API = runInNewContext(
+  readFileSync(join(ROOT, "src/js/tool-mask.js"), "utf8") +
+  "\n;({ maskUnwrapQuoted, maskApiTokenOk, maskText, maskAllRules, maskDefaultRuleIds })",
+  { crypto: globalThis.crypto, TextEncoder: globalThis.TextEncoder }
+);
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const PORT = 9358;
 
@@ -95,6 +101,94 @@ async function maskInPage(text, opts) {
 after(function () {
   if (ws) { try { ws.close(); } catch (e) { /* 已关闭 */ } }
   if (chrome) chrome.kill();
+});
+
+/* 无 Chrome 环境下仍对接口报文脱敏的核心引擎做真断言 */
+test("Node 自检：接口引号还原、高熵令牌脱敏与业务单号不误报", async function () {
+  const all = MASK_API.maskAllRules();
+  const def = MASK_API.maskDefaultRuleIds();
+  assert.equal(all.length, 43);
+  assert.equal(def.length, 32);
+  assert.equal(all.filter(function (r) { return r.conf === "低" && r.on !== false; }).length, 0);
+  assert.ok(def.includes("api_token"));
+
+  const raw = [
+    '"{',
+    '  ""ServiceCode"": ""PURCHASE_ORDER_INBOUND_PUSH_SERVICE"",',
+    '  ""Body"": {',
+    '    ""TransactionId"": ""555204711085294041756688385"",',
+    '    ""CompanyCode"": ""W7550021940"",',
+    '    ""apiKey"": ""aB3dE5fG7hI9jK1lM3nO5pQ7"",',
+    '    ""ReceiptId"": ""P011782443754582"",',
+    '    ""WarehouseCode"": ""769DCBA"",',
+    '    ""ErpOrder"": ""012612180081"",',
+    '    ""mystery"": ""zX9qW8vU7tS6rQ5pO4nM3lK2""',
+    '  }',
+    '}"'
+  ].join("\n");
+  const pre = MASK_API.maskUnwrapQuoted(raw);
+  assert.equal(pre.unwrapped, true);
+  assert.equal(JSON.parse(pre.text).Body.apiKey, "aB3dE5fG7hI9jK1lM3nO5pQ7");
+
+  const r = await MASK_API.maskText(pre.text, { mode: "mask", rules: def });
+  assert.ok(r.hits.some(function (h) { return h.ruleId === "generic_kv" && h.original === "aB3dE5fG7hI9jK1lM3nO5pQ7"; }));
+  assert.ok(r.hits.some(function (h) { return h.ruleId === "api_token" && h.original === "zX9qW8vU7tS6rQ5pO4nM3lK2"; }));
+  assert.ok(!r.hits.some(function (h) { return h.ruleId === "bankcard" || h.ruleId === "landline"; }), "业务单号不应误判为银行卡 / 座机号：" + JSON.stringify(r.hits));
+  assert.ok(r.text.includes('"TransactionId": "555204711085294041756688385"'));
+  assert.ok(r.text.includes('"ReceiptId": "P011782443754582"'));
+  assert.ok(r.text.includes('"ErpOrder": "012612180081"'));
+  assert.ok(r.text.includes('"apiKey": "******"'));
+  assert.ok(r.text.includes('"mystery": "zX9q******"'));
+
+  const normal = await MASK_API.maskText("联系电话 010-12345678\n银行卡 4111111111111111", { mode: "mask", rules: def });
+  assert.ok(normal.hits.some(function (h) { return h.ruleId === "landline"; }));
+  assert.ok(normal.hits.some(function (h) { return h.ruleId === "bankcard"; }));
+  assert.equal(MASK_API.maskApiTokenOk("PURCHASE_ORDER_INBOUND_PUSH_SERVICE"), false);
+  assert.equal(MASK_API.maskApiTokenOk("555204711085294041756688385"), false);
+
+  const validCard = await MASK_API.maskText('"valid": "4111111111111111"', { mode: "full", rules: def });
+  assert.ok(validCard.hits.some(function (h) { return h.ruleId === "bankcard"; }), "valid 不应被当成 id 业务键而漏脱银行卡");
+
+  const keys = await MASK_API.maskText(
+    '{"apiToken":"ab12Cd34","AppKey":"ak_123456","AppSecret":"sec_9876","ServiceCode":"PURCHASE_ORDER_INBOUND_PUSH_SERVICE","CompanyCode":"W7550021940"}',
+    { mode: "mask", rules: def }
+  );
+  assert.equal(keys.hits.filter(function (h) { return h.ruleId === "generic_kv"; }).length, 3);
+  const parsed = JSON.parse(keys.text);
+  assert.equal(parsed.apiToken, "******");
+  assert.equal(parsed.AppKey, "******");
+  assert.equal(parsed.AppSecret, "******");
+  assert.equal(parsed.ServiceCode, "PURCHASE_ORDER_INBOUND_PUSH_SERVICE");
+  assert.equal(parsed.CompanyCode, "W7550021940");
+
+  const xmlKeys = await MASK_API.maskText(
+    '<req><AppKey>ak_123456</AppKey><apiToken>ab12Cd34</apiToken><auth appKey="ak_123456" secret="sec_9876"/><ServiceCode>PURCHASE_ORDER_INBOUND_PUSH_SERVICE</ServiceCode></req>',
+    { mode: "mask", rules: def }
+  );
+  assert.equal(xmlKeys.hits.filter(function (h) { return h.ruleId === "generic_kv"; }).length, 4);
+  assert.ok(xmlKeys.text.includes("<AppKey>******</AppKey>") && xmlKeys.text.includes("<apiToken>******</apiToken>"));
+  assert.ok(xmlKeys.text.includes('appKey="******"') && xmlKeys.text.includes('secret="******"'));
+  assert.ok(xmlKeys.text.includes("<ServiceCode>PURCHASE_ORDER_INBOUND_PUSH_SERVICE</ServiceCode>"));
+
+  const extraKeys = await MASK_API.maskText(
+    '{"api":"v-api","AppID":"v-appid","APP_ID":"v-appid","applicationId":"v-appid","rapid":"keep","ServiceCode":"PURCHASE_ORDER_INBOUND_PUSH_SERVICE"}',
+    { mode: "full", rules: def }
+  );
+  const extra = JSON.parse(extraKeys.text);
+  assert.equal(extra.api, "******");
+  assert.equal(extra.AppID, "******");
+  assert.equal(extra.APP_ID, "******");
+  assert.equal(extra.applicationId, "******");
+  assert.equal(extra.rapid, "keep", "api 子串不应误伤 rapid");
+  assert.equal(extra.ServiceCode, "PURCHASE_ORDER_INBOUND_PUSH_SERVICE");
+
+  const xmlExtra = await MASK_API.maskText(
+    "<req><API>v-api</api><AppID>v-appid</appid><appId>v-appid</appid><rapid>keep</rapid><auth appId=\"v-appid\" API=\"v-api\"/></req>",
+    { mode: "full", rules: def }
+  );
+  assert.ok(xmlExtra.text.includes("<API>******</api>") && xmlExtra.text.includes("<AppID>******</appid>"));
+  assert.ok(xmlExtra.text.includes('appId="******"') && xmlExtra.text.includes('API="******"'));
+  assert.ok(xmlExtra.text.includes("<rapid>keep</rapid>"));
 });
 
 test("五类规则就位，低置信默认关闭，面板勾选与默认规则一致", async function (t) {
@@ -538,4 +632,57 @@ test("大文本性能：1 万行设备配置在可接受时间内完成且无漏
   assert.ok(r.hits >= 7000, "命中数偏少：" + r.hits);
   assert.equal(r.leaked, false, "大文本下有漏脱");
   assert.ok(r.ms < 3000, "1 万行脱敏耗时 " + r.ms + "ms，超出 3000ms 上限");
+});
+
+test("接口报文端到端：引号包裹自动还原、高熵令牌脱敏、业务单号不误报", async function (t) {
+  if (!await ensureBrowser(t)) return;
+  const raw = [
+    '"{',
+    '  ""ServiceCode"": ""PURCHASE_ORDER_INBOUND_PUSH_SERVICE"",',
+    '  ""Body"": {',
+    '    ""TransactionId"": ""555204711085294041756688385"",',
+    '    ""apiKey"": ""aB3dE5fG7hI9jK1lM3nO5pQ7"",',
+    '    ""ReceiptId"": ""P011782443754582"",',
+    '    ""ErpOrder"": ""012612180081"",',
+    '    ""mystery"": ""zX9qW8vU7tS6rQ5pO4nM3lK2""',
+    '  }',
+    '}"'
+  ].join("\n");
+  const got = JSON.parse(await ev(`(async function () {
+    setTab("mask");
+    $("maskInput").value = ${JSON.stringify(raw)};
+    maskUpdateCount();
+    await doMaskRun();
+    return JSON.stringify({
+      status: $("status").textContent,
+      stats: $("maskStats").textContent,
+      out: $("maskOut").textContent
+    });
+  })()`));
+  assert.ok(got.status.includes("已自动还原"), got.status);
+  assert.ok(got.stats.includes("接口高熵令牌") && got.stats.includes("键值凭证"), got.stats);
+  assert.ok(!got.stats.includes("银行卡") && !got.stats.includes("座机号"), got.stats);
+  assert.ok(got.out.includes('"TransactionId": "555204711085294041756688385"'));
+  assert.ok(got.out.includes('"ReceiptId": "P011782443754582"'));
+  assert.ok(got.out.includes('"ErpOrder": "012612180081"'));
+  assert.ok(got.out.includes('"apiKey": "******"'));
+  assert.ok(got.out.includes('"mystery": "zX9q******"'));
+});
+
+test("XML / JSON 字段名端到端：AppKey 等凭证按字段名脱敏，code / ID 保留", async function (t) {
+  if (!await ensureBrowser(t)) return;
+  const got = JSON.parse(await ev(`(async function () {
+    setTab("mask");
+    $("maskInput").value = '<req><AppKey>ak_123456</AppKey><apiToken>ab12Cd34</apiToken><API>v-api</api><AppID>v-appid</appid><auth appKey="ak_123456" appId="v-appid" secret="sec_9876"/><ServiceCode>PURCHASE_ORDER_INBOUND_PUSH_SERVICE</ServiceCode><TransactionId>555204711085294041756688385</TransactionId></req>';
+    maskUpdateCount();
+    await doMaskRun();
+    return JSON.stringify({ stats: $("maskStats").textContent, out: $("maskOut").textContent });
+  })()`));
+  assert.ok(got.stats.includes("键值凭证"), got.stats);
+  assert.ok(!got.stats.includes("银行卡") && !got.stats.includes("座机号"), got.stats);
+  assert.ok(got.out.includes("<AppKey>******</AppKey>") && got.out.includes("<apiToken>******</apiToken>"));
+  assert.ok(got.out.includes('appKey="******"') && got.out.includes('appId="******"') && got.out.includes('secret="******"'));
+  assert.ok(got.out.includes("<API>******</api>") && got.out.includes("<AppID>******</appid>"));
+  assert.ok(got.out.includes("<ServiceCode>PURCHASE_ORDER_INBOUND_PUSH_SERVICE</ServiceCode>"));
+  assert.ok(got.out.includes("<TransactionId>555204711085294041756688385</TransactionId>"));
 });

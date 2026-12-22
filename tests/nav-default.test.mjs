@@ -236,8 +236,8 @@ test("旧方案配置（无版本号）一次性重置为新 7 类出厂布局�
   })()`));
   assert.equal(got.hasBaseLegacy, false, "旧方案的自定义默认应失效");
   assert.deepEqual(got.names, ["格式化", "编码生成", "加密/安全", "网络运维", "隐私安全", "密钥生成", "信息脱敏"]);
-  assert.equal(got.total, 23, "新出厂布局应覆盖全部 23 个功能（Java 已移除，新增 YAML 格式化）");
-  assert.equal(got.navButtons, 23);
+  assert.equal(got.total, 24, "新出厂布局应覆盖全部 24 个功能（Java 已移除，新增 YAML 格式化与 Diff 对比）");
+  assert.equal(got.navButtons, 24);
 });
 
 test("当前版本配置含未知功能：丢弃未知项与空掉的归类，用户空归类保留", async function (t) {
@@ -256,6 +256,6 @@ test("当前版本配置含未知功能：丢弃未知项与空掉的归类，�
     });
   })()`));
   assert.deepEqual(got.names, ["格式化", "编码生成", "加密/安全", "网络运维", "隐私安全", "密钥生成", "信息脱敏", "我的空归类"]);
-  assert.equal(got.items, 23);
+  assert.equal(got.items, 24);
   assert.equal(got.jsLeft, false);
 });

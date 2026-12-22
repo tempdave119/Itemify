@@ -19,14 +19,14 @@ const NAV_ITEMS = {
   hash: ["Hash 摘要", 0], rsa: ["RSA 加解密", 0], sign: ["签名 / 验签", 0], bcrypt: ["Bcrypt 哈希", 0], pw: ["密码生成", 0],
   ssh: ["SSH 密钥", 0],
   ipq: ["IP 地址查询", 1], dk: ["Docker ↔ Compose", 0], yaml: ["YAML 格式化", 0],
-  mask: ["敏感信息脱敏", 0]
+  mask: ["敏感信息脱敏", 0], diff: ["Diff 对比", 0]
 };
 
 /* 默认归类；用户改动后以 localStorage 里的为准 */
 /* 导航分类方案版本：分类重排（方案升级）时 +1，不带当前版本的旧配置与旧自定义默认一次性失效、回到新出厂布局 */
 const NAV_VERSION = 5;
 const NAV_DEFAULT = [
-  { id: "c1", name: "格式化", items: ["xml", "json", "css", "html", "convert", "yaml"] },
+  { id: "c1", name: "格式化", items: ["xml", "json", "css", "html", "convert", "yaml", "diff"] },
   { id: "c3", name: "编码生成", items: ["b64", "urlenc", "uuid", "qr", "ts"] },
   { id: "c4", name: "加密/安全", items: ["sign", "hash", "bcrypt", "rsa"] },
   { id: "c5", name: "网络运维", items: ["ipcalc", "ipq", "dk"] },
