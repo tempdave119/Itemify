@@ -191,6 +191,37 @@ test("Node 自检：接口引号还原、高熵令牌脱敏与业务单号不误
   assert.ok(xmlExtra.text.includes("<rapid>keep</rapid>"));
 });
 
+test("Node 自检：详细地址按市 + 区识别，省 / 市 / 区 / address 字段按字段名脱敏且常规地址不回归", async function () {
+  const rules = new Set(["address"]);
+  const park = await MASK_API.maskText('//   "address": "广州市黄浦区TCL文化产业园创意中心A栋",', { mode: "mask", rules: rules });
+  assert.equal(park.hits.length, 1, "市 + 区地址应命中 1 处：" + JSON.stringify(park.hits));
+  assert.ok(park.text.includes('"广州市黄浦区****"'), park.text);
+  assert.ok(!park.text.includes("TCL文化产业园"), park.text);
+
+  const fields = await MASK_API.maskText(
+    '// {\n//   "status": "0",\n//   "province": "广东省",\n//   "city": "广州市",\n//   "region": "黄浦区",\n//   "shop_name": "092201"\n// }',
+    { mode: "mask", rules: rules }
+  );
+  assert.ok(fields.text.includes('"province": "广东****"'), fields.text);
+  assert.ok(fields.text.includes('"city": "广州****"'), fields.text);
+  assert.ok(fields.text.includes('"region": "黄浦****"'), fields.text);
+  assert.ok(fields.text.includes('"status": "0"') && fields.text.includes('"shop_name": "092201"'), fields.text);
+  assert.equal(fields.hits.length, 3, JSON.stringify(fields.hits));
+
+  const xml = await MASK_API.maskText(
+    '<req><province>广东省</province><city>广州市</city><address>广州市海珠区某大厦 3 楼</address><capacity>100</capacity></req>',
+    { mode: "mask", rules: rules }
+  );
+  assert.ok(xml.text.includes("<province>广东****</province>"), xml.text);
+  assert.ok(xml.text.includes("<city>广州****</city>"), xml.text);
+  assert.ok(xml.text.includes("<address>广州市海珠区****</address>"), xml.text);
+  assert.ok(xml.text.includes("<capacity>100</capacity>"), "capacity 里的 city 不应误伤：" + xml.text);
+
+  const road = await MASK_API.maskText("北京市朝阳区测试路 1 号", { mode: "mask", rules: rules });
+  assert.equal(road.hits.length, 1, JSON.stringify(road.hits));
+  assert.ok(road.text.includes("北京市朝阳区****"), road.text);
+});
+
 test("五类规则就位，低置信默认关闭，面板勾选与默认规则一致", async function (t) {
   if (!await ensureBrowser(t)) return;
   const info = JSON.parse(await ev(`JSON.stringify({

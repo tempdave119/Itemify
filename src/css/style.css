@@ -404,6 +404,7 @@
   .mask-rule input { margin: 0; }
   .mask-conf { font-size: 10px; color: var(--muted); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 0 3px; line-height: 1.4; }
   #tool-mask textarea { min-height: 360px; }
+  #tool-mask .panes { margin-bottom: 12px; }
   .mask-out { min-height: 360px; max-height: 360px; overflow: auto; margin-top: 0; }
   .mask-stats { margin-top: 10px; font-size: 12px; color: var(--muted); line-height: 1.8; }
   .mask-hit { display: inline-block; margin: 0 6px 4px 0; padding: 1px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); color: var(--text); }
