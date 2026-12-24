@@ -26,6 +26,8 @@ description: "项目介绍：目标、使用方式与快速上手"
 
 **要拷到别的电脑用**：跑 `node scripts/build-single-file.mjs`，得到 `dist/Itemify-<日期>.html` —— css 与全部脚本都已内联，单个文件双击即用，断网也能跑，只有「IP 地址查询」需要联网。
 
+**发布到 ARP-Post 发布页**（工作流 WF-09「发布 ARP-Post 成品页」）：`GITHUB_TOKEN=<token> node scripts/publish-arp-post.mjs --notes "本次更新说明"`，把 `dist/` 里日期最新的成品页替换到 ARP-Post `v1.0.0` Release 的 `Itemify.html` 附件，下载链接不变；token 只走环境变量，不写入任何文件。
+
 ## 使用方式
 
 导航分两块：**左侧栏只放归类**，点归类后**该归类下的功能清单在右侧顶部**横向展开。工具再多也只是这一行变长（可横向滚动），不会把页面拉高。
@@ -58,6 +60,7 @@ XML / JSON / HTML / CSS 结果以可折叠语法高亮树呈现，其余格式�
     src/vendor/             第三方构建产物（composerize-ts / qrcode+jsqr / bcryptjs 的 IIFE 包，均注明来源与许可）
     tests/                  测试（`node --test` 直接跑）
     scripts/build-single-file.mjs  打包成单文件 HTML（只用于「带出门」，运行本身不需要它）
+    scripts/publish-arp-post.mjs   发布成品页到 ARP-Post Release（WF-09，需环境变量 GITHUB_TOKEN）
     docs/migration-map.md   历史版本 → 现行结构的迁移对照
     archive/                历史底本（冻结，只读）
     _pm/                    项目管理文档（charter / agents / requirements / design / workflow / track / log）
